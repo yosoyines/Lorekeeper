@@ -169,9 +169,9 @@ I:\Lorekeeper\
 - `image` — `{ relPath }` or `{ id }` (platform UUID)
 - `companion_profile_banner_image` — `{ relPath }` or `{ id }`
 - `portraits[]` — up to 10: `{ name, description, very_sus, relPath, data, image:{id} }` — `relPath` and `data` are app-only (local file reference / base64 cache); both are stripped from every Saucepan export (session 23)
-- `starting_scenarios[]` — `{ title, message }` (max 7500 chars each)
+- `starting_scenarios[]` — `{ title, message, portrait_id }` (max 7500 chars each). `portrait_id` is the site's per-scenario portrait. Lorekeeper has no editor for it but does not lose it either: scenarios are passed through as whole objects rather than rebuilt field by field. A scenario created in Lorekeeper has `{title, message}` only.
 - `formatting_instructions`, `advanced_prompt`, `example_dialogue`
-- `access_level`, `open_definition`, `external_model_policy`
+- `access_level`, `open_definition`, `external_model_policy`, `group_chat_policy`, `soundcloud_url`
 - `locked_starting_message`, `unlocked_portraits`
 - `temperature_offset_percentage` — default 0
 - `hide_on_owner_profile`, `suppress_companion_profile_banner`, `preserve_existing_chats`
@@ -181,6 +181,35 @@ I:\Lorekeeper\
 - `voice_catalog_id` — Saucepan voice name (session 31). The platform has a voice catalogue but **does not export a voice field**, so this is tracked locally for reference only. Field already existed as a dormant `null`; reused rather than adding a second one.
 - `reworked_at` — ISO stamp set when the character's JSON is exported; removes it from the dashboard Rework queue
 - **App-only:** `status` (draft/ready/posted), `schedule_dates[]`, `posted_dates[]`, `collections[]`, `linked_lorebooks[]`, `world_id`, `companion_folder`, `site_last_synced_at`, `lorebook_entry_text`, `lorebook_entry_title`
+
+#### `group_chat_policy` and `soundcloud_url` (session 48)
+
+Two site fields added after session 47. Both were being **destroyed on every round-trip** before this session — neither import path listed them, so a value set on Saucepan was dropped coming in and therefore absent from the next export. Third occurrence of the same bug class as the crop fields and the Extra Spicy portrait flag, and the reason the export builder is a denylist while the importers are allowlists: the two drift apart silently and only the importers need a new field added by hand.
+
+`group_chat_policy` — who may join a group chat with this companion. Enum confirmed by exporting the same test companion once per menu option:
+
+| Site menu | JSON value |
+|---|---|
+| Use creator setting | `null` |
+| Allow all companions | `allow_all` |
+| Your companions or a shared collection | `same_creator_or_collection` |
+| Your companions only | `same_creator` |
+| Shared collection only | `shared_collection` |
+| No group chats | `disallow` |
+
+`null` is not "no policy" — it means inherit the account-wide default from Creator Settings, which is a separate setting Lorekeeper has no visibility into. Leave it unset unless the companion genuinely needs to differ.
+
+`soundcloud_url` — a SoundCloud link that plays on the companion's profile. Plain string, no validation on the Lorekeeper side.
+
+Both are editable on the character Settings tab, in a row below Access Level. `group_chat_policy` is treated as a **policy** field and `soundcloud_url` as a **content** field, which decides their handling in the Companions-folder scan: that path's update branch merges content and presentation only and deliberately leaves every policy flag alone, so `soundcloud_url` is in it and `group_chat_policy` is not. Both are set on the create branch.
+
+**`hidden_fields` was half-fixed.** Session 35k added it to the folder-scan path but not to paste-import, so the same JSON produced different records depending on how it entered the app. Now in all four.
+
+#### Follower-only scenarios are not in the export (session 48)
+
+Saucepan can mark an individual starting scenario as visible to followers only. **That flag is not in the companion JSON.** A companion with one follower-only scenario and one public one exports two scenario objects that are byte-identical in shape, and nothing at the top level encodes it either — `hidden_fields` is companion-level and `locked_starting_message` is a different setting.
+
+So it cannot be round-tripped, only mirrored locally, and Ine has chosen to keep setting it by hand on the site rather than track a local-only copy. **Do not propose a follower-only field again** unless a future export actually carries one. If one is ever added to Lorekeeper it must be stripped from the export inside the scenario objects — `buildCompanionExport` only strips at the top level, and the site rejects unrecognised enum values strictly enough that an unknown key is a real risk.
 
 ### Lorebook
 - `id`, `world_id` (null = standalone), `name`, `short_description`
@@ -741,7 +770,7 @@ Confirmed from real exports at both extremes, not inferred:
 
 **Use `??` not `||` on every one of these.** `0` is a legitimate centre value and `null` zoom means 1.0; a truthiness check silently replaces both with defaults. This has bitten twice — the banner-focus slider snapping back at 0% was the same class of bug.
 
-**These were being destroyed on every round-trip until session 35k.** Batch import builds the character from an explicit field list and none of the nine crop fields were in it, so a crop set on the site was dropped on import and absent from the next export. Same shape as the Extra Spicy portrait bug: a field that exists in both systems, is never read by one, and quietly reverts. `companion_profile_banner_very_sus` and `hidden_fields` were going the same way and are now preserved too.
+**These were being destroyed on every round-trip until session 35k.** Batch import builds the character from an explicit field list and none of the nine crop fields were in it, so a crop set on the site was dropped on import and absent from the next export. Same shape as the Extra Spicy portrait bug: a field that exists in both systems, is never read by one, and quietly reverts. `companion_profile_banner_very_sus` and `hidden_fields` were going the same way and are now preserved too. `hidden_fields` was only half-fixed then — see the group chat policy section for the paste-import half, closed in session 48.
 
 **Still not implemented:** a control for the profile-banner crop (the fields are preserved and exported, just not editable here).
 
