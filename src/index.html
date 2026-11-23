@@ -2226,8 +2226,14 @@ function buildLoreExport(l) {
          export_filename, collaboration_type, status, ...rest} = l;
   return stripHighlights({
     ...rest,
+    // char_id is Lorekeeper's own link from a chapter back to the character whose
+    // entry generated it. Saucepan associates lorebooks with companions from the
+    // companion side and has no concept of it, so it must not ride along. The
+    // destructuring above only reaches the top level; this one lives inside each
+    // chapter object, which is how it was leaking to the site unnoticed.
+    content: (l.content || []).map(({char_id, ...ch}) => ch),
     // Saucepan requires selected_chapter_index on import.
-    selected_chapter_index: l.selected_chapter_index || 0,
+    selected_chapter_index: l.selected_chapter_index ?? 0,
     // Derive fresh from access_level; the stored value can be stale.
     collaboration_type: l.access_level === 'public' ? 'public' : 'private'
   });
@@ -4529,7 +4535,7 @@ function App() {
   const assignLore = (worldId) => {
     const obj = modal.obj;
     const wid = worldId==='__none__' ? null : worldId;
-    update(d => { d.lorebooks.push({id:obj.id||uuid(),world_id:wid,name:obj.name||'Untitled',short_description:obj.short_description||'',content:obj.content||[],tags:obj.tags||[],fandom_tags:obj.fandom_tags||[],nsfw:obj.nsfw||false,very_nsfw:obj.very_nsfw||false,image_id:obj.image_id||null,collaboration_type:obj.collaboration_type||'private',definition_protection:obj.definition_protection||'copy_protection',has_been_public:obj.has_been_public||false,posted_at:obj.posted_at||now(),updated_at:now(),hide_on_owner_profile:obj.hide_on_owner_profile||false,selected_chapter_index:0,access_level:obj.access_level||'private'}); });
+    update(d => { d.lorebooks.push({id:obj.id||uuid(),world_id:wid,name:obj.name||'Untitled',short_description:obj.short_description||'',content:obj.content||[],tags:obj.tags||[],fandom_tags:obj.fandom_tags||[],nsfw:obj.nsfw||false,very_nsfw:obj.very_nsfw||false,image_id:obj.image_id||null,collaboration_type:obj.collaboration_type||'private',definition_protection:obj.definition_protection||'copy_protection',has_been_public:obj.has_been_public||false,posted_at:obj.posted_at||now(),updated_at:now(),hide_on_owner_profile:obj.hide_on_owner_profile||false,image_crop_zoom:obj.image_crop_zoom??null,image_crop_x:obj.image_crop_x??null,image_crop_y:obj.image_crop_y??null,table_of_contents_level:obj.table_of_contents_level??0,author_id:obj.author_id||null,selected_chapter_index:obj.selected_chapter_index??obj.selectedChapterIndex??0,access_level:obj.access_level||'private'}); });
     setModal(null);
   };
 
@@ -4578,7 +4584,7 @@ function App() {
       const idx = d.lorebooks.findIndex(l=>l.id===targetId);
       if(idx===-1) return;
       const existing = d.lorebooks[idx];
-      d.lorebooks[idx] = { ...existing, name:obj.name||existing.name, short_description:obj.short_description||existing.short_description, content:obj.content||existing.content, tags:obj.tags||existing.tags, fandom_tags:obj.fandom_tags||existing.fandom_tags, nsfw:obj.nsfw!==undefined?obj.nsfw:existing.nsfw, very_nsfw:obj.very_nsfw!==undefined?obj.very_nsfw:existing.very_nsfw, updated_at:now() };
+      d.lorebooks[idx] = { ...existing, name:obj.name||existing.name, short_description:obj.short_description||existing.short_description, content:obj.content||existing.content, tags:obj.tags||existing.tags, fandom_tags:obj.fandom_tags||existing.fandom_tags, nsfw:obj.nsfw!==undefined?obj.nsfw:existing.nsfw, very_nsfw:obj.very_nsfw!==undefined?obj.very_nsfw:existing.very_nsfw, image_crop_zoom:obj.image_crop_zoom??existing.image_crop_zoom??null, image_crop_x:obj.image_crop_x??existing.image_crop_x??null, image_crop_y:obj.image_crop_y??existing.image_crop_y??null, table_of_contents_level:obj.table_of_contents_level??existing.table_of_contents_level??0, selected_chapter_index:obj.selected_chapter_index??obj.selectedChapterIndex??existing.selected_chapter_index??0, updated_at:now() };
     });
     setModal(null);
   };
@@ -4998,7 +5004,7 @@ function App() {
 }
 
 
-function MdField({value, onChange, style, placeholder, monospace}) {
+function MdField({value, onChange, style, placeholder, monospace, imageRef}) {
   const [preview, setPreview] = useState(false);
   const taRef = React.useRef();
   const hlRef = React.useRef();
@@ -5087,6 +5093,20 @@ function MdField({value, onChange, style, placeholder, monospace}) {
     setTimeout(()=>{ try{ el.focus(); el.setSelectionRange(r.start, r.end); }catch(e){} }, 0);
   };
 
+  // Saucepan lorebook images are plain markdown whose URL is a bare site UUID:
+  // ![](667f69f2-…). There is no field for them, no URL to fetch and no way to show
+  // the picture here, so this writes the brackets and puts the caret between the
+  // parentheses — paste the UUID and it is done.
+  const insertImageRef = () => {
+    const el = taRef.current; if(!el) return;
+    const t = local || '';
+    const a = el.selectionStart ?? t.length, b = el.selectionEnd ?? a;
+    const ins = '![]()';
+    push(t.slice(0, a) + ins + t.slice(b), true);
+    const caret = a + ins.length - 1;
+    setTimeout(()=>{ try{ el.focus(); el.setSelectionRange(caret, caret); }catch(e){} }, 0);
+  };
+
   const clearAll = () => {
     if(!hits) return;
     if(!window.confirm('Remove all '+hits+' highlight'+(hits===1?'':'s')+' from this field? The text itself is not changed.')) return;
@@ -5105,6 +5125,9 @@ function MdField({value, onChange, style, placeholder, monospace}) {
         </button>
         {!preview&&<button className="btn" onMouseDown={e=>e.preventDefault()} onClick={applyToggle} title="Highlight or unhighlight the selected text (Ctrl+Shift+H)">
           <i className="ti ti-highlight"></i>Highlight
+        </button>}
+        {imageRef&&!preview&&<button className="btn" onMouseDown={e=>e.preventDefault()} onClick={insertImageRef} title="Insert an image reference, then paste the Saucepan image UUID between the brackets">
+          <i className="ti ti-photo"></i>Image
         </button>}
         {hits>0&&<button className="btn" onClick={clearAll} title="Remove every highlight in this field">
           <i className="ti ti-eraser"></i>{hits}
@@ -9215,7 +9238,7 @@ function LoreChaptersTab({lore, updLore, activeIdx, setActiveIdx, goTo}) {
       <div className="lore-editor">
         {!chapter?<p className="text-muted">No chapters yet. Add one to start.</p>:<>
           <input value={chapter.title} onChange={e=>updLore(l=>{l.content[activeIdx].title=e.target.value;})} placeholder="Chapter title"/>
-          <MdField value={chapter.text} onChange={e=>updLore(l=>{l.content[activeIdx].text=e.target.value;})} style={{minHeight:500}} placeholder="Write lore here... markdown supported"/>
+          <MdField imageRef value={chapter.text} onChange={e=>updLore(l=>{l.content[activeIdx].text=e.target.value;})} style={{minHeight:500}} placeholder="Write lore here... markdown supported"/>
         </>}
       </div>
     </div>
@@ -9263,6 +9286,16 @@ function LoreSettingsTab({lore, updLore, data, onBack, update, setModal}) {
           <option value="copy_protection">Copy Protection (recommended)</option>
           <option value="hidden">Hidden</option>
         </select>
+      </div>
+      <div className="field-block">
+        <label>Table of Contents</label>
+        <select value={lore.table_of_contents_level??0} onChange={e=>updLore(l=>{l.table_of_contents_level=Number(e.target.value);})}>
+          <option value="0">Disabled</option>
+          <option value="1">H1 only</option>
+          <option value="2">H1-H2</option>
+          <option value="3">H1-H3</option>
+        </select>
+        <div className="field-hint">Saucepan builds the list from the headings in the open chapter.</div>
       </div>
       <div className="field-block">
         <label>Auto-save filename <span style={{color:'var(--text3)',fontWeight:'normal',textTransform:'none',letterSpacing:0,fontSize:11}}>— saves to Lorebooks\</span></label>
@@ -11998,7 +12031,7 @@ function BatchImportPage({data,update,importJSON,exportAll}) {
           if(item.imageRelPath&&!existing.image_relpath)existing.image_relpath=item.imageRelPath;
           loreCount++;
         } else {
-          d.lorebooks.push({id:obj.id||uuid(),world_id:worldId,name:obj.name||'',short_description:obj.short_description||'',content:obj.content||[],tags:obj.tags||[],fandom_tags:obj.fandom_tags||[],nsfw:obj.nsfw||false,very_nsfw:obj.very_nsfw||false,image_id:obj.image_id||null,image_data:null,image_relpath:item.imageRelPath||null,collaboration_type:obj.collaboration_type||'private',definition_protection:obj.definition_protection||'copy_protection',has_been_public:obj.has_been_public||false,posted_at:obj.posted_at||now(),updated_at:now(),hide_on_owner_profile:false,selected_chapter_index:0,access_level:obj.access_level||'private',lorebook_filename:item.filename||null});
+          d.lorebooks.push({id:obj.id||uuid(),world_id:worldId,name:obj.name||'',short_description:obj.short_description||'',content:obj.content||[],tags:obj.tags||[],fandom_tags:obj.fandom_tags||[],nsfw:obj.nsfw||false,very_nsfw:obj.very_nsfw||false,image_id:obj.image_id||null,image_data:null,image_relpath:item.imageRelPath||null,collaboration_type:obj.collaboration_type||'private',definition_protection:obj.definition_protection||'copy_protection',has_been_public:obj.has_been_public||false,posted_at:obj.posted_at||now(),updated_at:now(),hide_on_owner_profile:false,image_crop_zoom:obj.image_crop_zoom??null,image_crop_x:obj.image_crop_x??null,image_crop_y:obj.image_crop_y??null,table_of_contents_level:obj.table_of_contents_level??0,author_id:obj.author_id||null,selected_chapter_index:obj.selected_chapter_index??obj.selectedChapterIndex??0,access_level:obj.access_level||'private',lorebook_filename:item.filename||null});
           loreCount++;
         }
       });
@@ -13706,7 +13739,7 @@ function Modal({modal,setModal,data,update,setData,assignLore,assignChar,assignC
       setModal(null);
     }}>Create</button></div></div></div>;
 
-  if(modal.type==='new-lore') return <div className="modal-bg"><div className="modal"><h2>New Lorebook</h2><div className="form-group"><label>Name</label><input autoFocus value={form.name||''} onChange={e=>f('name',e.target.value)} placeholder="Lorebook name"/></div><div className="form-group"><label>Short Description</label><textarea value={form.desc||''} onChange={e=>f('desc',e.target.value)} placeholder="What does this lorebook cover?"/></div><div className="form-group"><label>World</label><select value={form.wid!==undefined?form.wid:(modal.worldId||'')} onChange={e=>f('wid',e.target.value)}><option value="">No World (standalone)</option>{sortedWorlds(data).map(w=><option key={w.id} value={w.id}>{w.emoji?w.emoji+' ':''}{w.name}</option>)}</select></div><div className="modal-footer"><button className="btn" onClick={()=>setModal(null)}>Cancel</button><button className="btn primary" disabled={!form.name?.trim()} onClick={()=>{const wid=form.wid!==undefined?form.wid:(modal.worldId||'');const fname=(form.name.trim().replace(/[^a-zA-Z0-9_-]/g,'_'))+'.json';update(d=>d.lorebooks.push({id:uuid(),world_id:wid||null,name:form.name.trim(),short_description:form.desc||'',content:[],tags:[],fandom_tags:[],nsfw:false,very_nsfw:false,image_id:null,collaboration_type:'private',definition_protection:'copy_protection',has_been_public:false,posted_at:now(),updated_at:now(),hide_on_owner_profile:false,selected_chapter_index:0,access_level:'private',lorebook_filename:fname}));window.lorekeeper.saveLorebookJson(fname,{name:form.name.trim(),short_description:form.desc||'',content:[],tags:[],fandom_tags:[],nsfw:false,very_nsfw:false,image_id:null,collaboration_type:'private',definition_protection:'copy_protection',has_been_public:false,posted_at:now(),updated_at:now(),hide_on_owner_profile:false,access_level:'private'});setModal(null);}}>Create</button></div></div></div>;
+  if(modal.type==='new-lore') return <div className="modal-bg"><div className="modal"><h2>New Lorebook</h2><div className="form-group"><label>Name</label><input autoFocus value={form.name||''} onChange={e=>f('name',e.target.value)} placeholder="Lorebook name"/></div><div className="form-group"><label>Short Description</label><textarea value={form.desc||''} onChange={e=>f('desc',e.target.value)} placeholder="What does this lorebook cover?"/></div><div className="form-group"><label>World</label><select value={form.wid!==undefined?form.wid:(modal.worldId||'')} onChange={e=>f('wid',e.target.value)}><option value="">No World (standalone)</option>{sortedWorlds(data).map(w=><option key={w.id} value={w.id}>{w.emoji?w.emoji+' ':''}{w.name}</option>)}</select></div><div className="modal-footer"><button className="btn" onClick={()=>setModal(null)}>Cancel</button><button className="btn primary" disabled={!form.name?.trim()} onClick={()=>{const wid=form.wid!==undefined?form.wid:(modal.worldId||'');const fname=(form.name.trim().replace(/[^a-zA-Z0-9_-]/g,'_'))+'.json';update(d=>d.lorebooks.push({id:uuid(),world_id:wid||null,name:form.name.trim(),short_description:form.desc||'',content:[],tags:[],fandom_tags:[],nsfw:false,very_nsfw:false,image_id:null,collaboration_type:'private',definition_protection:'copy_protection',table_of_contents_level:0,has_been_public:false,posted_at:now(),updated_at:now(),hide_on_owner_profile:false,selected_chapter_index:0,access_level:'private',lorebook_filename:fname}));window.lorekeeper.saveLorebookJson(fname,{name:form.name.trim(),short_description:form.desc||'',content:[],tags:[],fandom_tags:[],nsfw:false,very_nsfw:false,image_id:null,collaboration_type:'private',definition_protection:'copy_protection',table_of_contents_level:0,has_been_public:false,posted_at:now(),updated_at:now(),hide_on_owner_profile:false,access_level:'private'});setModal(null);}}>Create</button></div></div></div>;
 
   if(modal.type==='new-coll') return <div className="modal-bg"><div className="modal"><h2>New Collection</h2><div className="form-group"><label>Name</label><input autoFocus value={form.name||''} onChange={e=>f('name',e.target.value)} placeholder="Collection name"/></div><div className="form-group"><label>Public Definition</label><textarea value={form.def||''} onChange={e=>f('def',e.target.value)} placeholder="Public-facing description"/></div><div className="modal-footer"><button className="btn" onClick={()=>setModal(null)}>Cancel</button><button className="btn primary" disabled={!form.name?.trim()} onClick={()=>{const fname=(form.name.trim().replace(/[^a-zA-Z0-9_-]/g,'_'))+'.json';update(d=>d.collections.push({id:uuid(),world_id:modal.worldId||null,name:form.name.trim(),definition:form.def||'',tags:[],fandom_tags:[],access_level:'private',image:null,image_data:null,companions:[],has_been_public:false,very_nsfw:false,lorebook_display:'none',posted_at:now(),updated_at:now(),hide_on_owner_profile:false,collection_filename:fname}));window.lorekeeper.saveCollectionJson(fname,{name:form.name.trim(),definition:form.def||'',tags:[],fandom_tags:[],access_level:'private',image:null,companions:[],has_been_public:false,very_nsfw:false,lorebook_display:'none',posted_at:now(),updated_at:now(),hide_on_owner_profile:false});setModal(null);}}>Create</button></div></div></div>;
 

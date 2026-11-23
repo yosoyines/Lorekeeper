@@ -213,14 +213,52 @@ So it cannot be round-tripped, only mirrored locally, and Ine has chosen to keep
 
 ### Lorebook
 - `id`, `world_id` (null = standalone), `name`, `short_description`
-- `content[]` — `{ id, title, text, char_id? }` chapters
+- `content[]` — `{ id, title, text, char_id? }` chapters. **`char_id` is app-only** — Lorekeeper's link from a chapter back to the character whose entry wrote it. It was riding out to Saucepan inside `content[]` until session 49, because `buildLoreExport` destructures only the top level; it is now mapped off each chapter on the way out. Saucepan associates lorebooks with companions from the *companion* side and has no equivalent.
 - `tags[]`, `fandom_tags[]`, `nsfw`, `very_nsfw`
 - `image_id` — platform UUID; `image_relpath` — `Lorebooks\cover.ext`; `image_data` — base64 (legacy)
 - `definition_protection` — `'open'` | `'copy_protection'` | `'hidden'` (default: `copy_protection`)
 - `access_level` — `'private'` | `'public'`
 - `collaboration_type`, `has_been_public`, `posted_at`, `updated_at`, `hide_on_owner_profile`, `site_last_synced_at`
+- `author_id`, `image_crop_zoom`, `image_crop_x`, `image_crop_y`, `table_of_contents_level` — all five added to the import paths in session 49; see below
 - **App-only:** `lorebook_filename`, `status` (`'draft'` | `'ready'` — added session 18, purely organizational, never sent to the site)
-- **Kept in export (required by Saucepan):** `selected_chapter_index` — was incorrectly stripped in sessions 21–22, corrected in 22b; defaults to `0` if not stored locally
+- **Kept in export (required by Saucepan):** `selected_chapter_index` — was incorrectly stripped in sessions 21–22, corrected in 22b. Until session 49 no import path read it and the export hardcoded `0`, so the open chapter reset on every round-trip. Now read on import, with the site's camelCase `selectedChapterIndex` as a fallback.
+
+#### Lorebook images are inline markdown (session 49)
+
+Saucepan lorebook images are **not a field**. They are ordinary markdown inside the chapter text whose URL is a bare site UUID:
+
+```
+![](667f69f2-c883-45ba-dea7-d78c5286e700)
+```
+
+Three consequences, all of which cancelled the design this was going to get:
+
+1. **They already round-trip perfectly and always did.** Chapter `text` is an opaque string, so the reference survives untouched — the same accident that preserves `portrait_id` on companion scenarios.
+2. **There is nothing to store and nothing to strip.** No relpath, no per-entry slot. The earlier plan to keep them as `image_relpath` under the lorebook folder was wrong on every count.
+3. **Lorekeeper cannot display them.** The export gives a UUID and no URL, and there is no UUID-to-URL resolution anywhere in the codebase — site images are only ever shown from a local file. Showing them would mean a UUID-to-file mapping of the kind portraits use.
+
+**Ine does not want them rendered.** What she asked for, and what exists, is an **Image** button on the chapter editor's toolbar: it writes `![]()` at the caret and leaves the cursor between the parentheses, so the UUID is one paste away. It is an opt-in `imageRef` prop on `MdField`, set only on the lorebook chapter editor — an image reference means nothing in a character card or an intro scenario.
+
+#### `table_of_contents_level` (session 49)
+
+Saucepan auto-builds a contents list from the headings in the open chapter. Integer, **not** a boolean or a string enum:
+
+| Site control | Value |
+|---|---|
+| Disabled | `0` |
+| H1 only | `1` |
+| H1–H2 | `2` |
+| H1–H3 | `3` |
+
+`0` and `3` are confirmed from real exports; `1` and `2` follow from the menu order and Ine confirmed that order. Editable under Definition Protection on the lorebook Settings tab.
+
+**Use `??`, never `||`.** `0` is Disabled, a real choice, and `||` silently turns it into the default. Same rule as the crop fields, and the reason is identical.
+
+#### The lorebook crop fields were missed entirely (session 49)
+
+Session 35k fixed the nine *companion* crop fields. The three on lorebooks — `image_crop_zoom`, `image_crop_x`, `image_crop_y` — were never in any lorebook import path at all, so a cover crop set on the site was dropped on the way in and absent from the next export. **Fourth occurrence of this bug class**, after the companion crops, the Extra Spicy portrait flag, and `group_chat_policy` / `soundcloud_url` in session 48.
+
+The pattern is structural, not carelessness: **the export builders are denylists and the importers are allowlists.** A field added to the site needs no change to get out of Lorekeeper and an explicit change to get in, so the two drift in exactly one direction and the symptom is always silent reversion rather than an error. Any audit of a new site export should check the importers first.
 
 ### Collection
 - `id`, `world_id` (null = standalone), `name`, `definition` — internal field name; the platform calls this `description`, see Platform Export Requirements for the rename that happens at export time
