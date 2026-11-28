@@ -318,13 +318,46 @@
   .gallery-upload i { color: var(--accent); }
   .gallery-upload span { font-size: 11px; color: var(--text3); }
   .right-panel { width: 320px; min-width: 320px; background: var(--bg2); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
-  .right-panel-tabs { display: flex; border-bottom: 1px solid var(--border); }
-  .right-panel-tab { flex: 1; padding: 10px; text-align: center; cursor: pointer; font-size: 13px; color: var(--text3); border-bottom: 2px solid transparent; transition: all 0.15s; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  /* flex-wrap, and a flex-basis that cannot shrink below a third, because the fifth tab
+     (To Do) does not fit on one 320px row without truncating "Assistant". Three tabs on
+     the first row and two stretched across the second beats five unreadable ones. */
+  .right-panel-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+  .right-panel-tab { flex: 1 0 30%; padding: 10px; text-align: center; cursor: pointer; font-size: 13px; color: var(--text3); border-bottom: 2px solid transparent; transition: all 0.15s; display: flex; align-items: center; justify-content: center; gap: 6px; }
   .right-panel-tab:hover { color: var(--text2); background: var(--bg3); }
   .right-panel-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
   .right-panel-content { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
   .notes-area { flex: 1; background: transparent; border: none; color: var(--text); padding: 16px; font-size: 13px; font-family: inherit; resize: none; outline: none; line-height: 1.7; min-height: 100%; }
   .notes-area::placeholder { color: var(--text3); }
+
+  /* ── To Do panel ──────────────────────────────────────────────────────
+     Three sections share the panel height equally and scroll inside
+     themselves (flex:1 1 0 + min-height:0), so all three headers stay on
+     screen at 320px. One long list must never push the other two off: the
+     point of the panel is seeing global and the current world at once. */
+  .todo-wrap { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .todo-sec { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; border-bottom: 1px solid var(--border); }
+  .todo-sec:last-child { border-bottom: none; }
+  .todo-sec-hdr { display: flex; align-items: center; gap: 6px; padding: 9px 12px 5px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text3); flex-shrink: 0; }
+  .todo-sec-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .todo-count { font-size: 10px; background: var(--bg3); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; color: var(--text2); flex-shrink: 0; }
+  .todo-done-btn { margin-left: auto; background: none; border: none; color: var(--text3); font-size: 10px; cursor: pointer; padding: 1px 3px; text-transform: none; letter-spacing: 0; flex-shrink: 0; }
+  .todo-done-btn:hover { color: var(--text2); }
+  .todo-list { flex: 1; overflow-y: auto; padding: 0 8px 2px; min-height: 0; }
+  .todo-row { display: flex; align-items: flex-start; gap: 7px; padding: 3px 4px; border-radius: var(--r); }
+  .todo-row:hover { background: var(--bg3); }
+  .todo-row input[type=checkbox] { width: auto; margin: 3px 0 0; accent-color: var(--accent); flex-shrink: 0; cursor: pointer; }
+  .todo-text { flex: 1; font-size: 12px; line-height: 1.5; color: var(--text); cursor: text; word-break: break-word; }
+  .todo-text.done { color: var(--text3); text-decoration: line-through; }
+  .todo-edit { flex: 1; font-size: 12px; background: var(--bg3); border: 1px solid var(--accent); color: var(--text); border-radius: 4px; padding: 2px 5px; outline: none; font-family: inherit; min-width: 0; }
+  /* Always visible, never hover-only: a control that appears on hover needs the pointer
+     parked on the right row to find, which is exactly the precision this app avoids asking for. */
+  .todo-del { background: none; border: none; color: var(--text3); cursor: pointer; padding: 0 1px; font-size: 12px; line-height: 1.3; flex-shrink: 0; opacity: 0.4; }
+  .todo-del:hover { opacity: 1; color: var(--red); }
+  .todo-add { flex-shrink: 0; padding: 3px 12px 9px; }
+  .todo-add input { width: 100%; background: var(--bg3); border: 1px solid var(--border); color: var(--text); border-radius: var(--r); padding: 5px 8px; font-size: 12px; outline: none; font-family: inherit; }
+  .todo-add input:focus { border-color: var(--accent); }
+  .todo-empty { font-size: 11px; color: var(--text3); padding: 5px 8px; line-height: 1.5; }
+  .todo-tab-badge { font-size: 10px; background: var(--accent); color: var(--bg); border-radius: 8px; padding: 0 5px; line-height: 15px; min-width: 16px; }
   .ctx-menu { position: fixed; background: var(--bg2); border: 1px solid var(--border2); border-radius: var(--r); padding: 4px; z-index: 500; min-width: 160px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
   .ctx-item { padding: 7px 12px; font-size: 13px; color: var(--text2); cursor: pointer; border-radius: 4px; display: flex; align-items: center; gap: 8px; }
   .ctx-item:hover { background: var(--bg3); color: var(--text); }
@@ -2155,7 +2188,7 @@ const MONTHS = ['January','February','March','April','May','June','July','August
 
 const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
-const initData = () => ({ worlds:[], characters:[], lorebooks:[], collections:[], gallery:[], schedule:[], notes:'', personas:[], templates:[], release_cycle:[], schedule_notes:{}, lorebook_templates:[], map_positions:{}, world_order:[], cycle_head_world_id:null, cycle_skipped:[], settings:{} });
+const initData = () => ({ worlds:[], characters:[], lorebooks:[], collections:[], gallery:[], schedule:[], notes:'', todo_global:[], todo_ideas:[], personas:[], templates:[], release_cycle:[], schedule_notes:{}, lorebook_templates:[], map_positions:{}, world_order:[], cycle_head_world_id:null, cycle_skipped:[], settings:{} });
 
 // Depth fields — a character with all of these filled in is fully developed.
 // Used by the dashboard "Needs rework" list to surface published companions
@@ -4258,6 +4291,16 @@ function applyMerge(local, backup, plan, resolutions) {
   else if(ln&&bn&&ln!==bn) {
     const today=new Date().toISOString().split('T')[0];
     merged.notes=ln+'\n\n--- Merged from backup '+today+' ---\n\n'+bn;
+  }
+  // todo_global / todo_ideas: union by id, local wins on a shared id.
+  // applyMerge starts from structuredClone(local) and merges named keys only, so a key
+  // that is not named here is silently dropped from the backup side. Items carry ids, so
+  // unlike notes (which can only be appended behind a separator) these merge cleanly and
+  // nothing has to be thrown away or duplicated. Per-world todos ride inside the world
+  // objects and are handled by the content merge above.
+  for(const k of ['todo_global','todo_ideas']) {
+    const lt=local[k]||[], bt=backup[k]||[];
+    merged[k]=[...lt,...bt.filter(t=>!lt.find(x=>x.id===t.id))];
   }
   // settings: never touch — stays as local
   return merged;
@@ -8039,11 +8082,21 @@ function RightPanel({tab,setTab,data,update,currentWorld,currentChar,currentPage
     : `Notes for ${(noteWorld&&noteWorld.name)||'this world'}…\n\nIdeas, plot threads, world details, reminders.`;
   const noteHasText = (w) => !!String((w?w.notes:data.notes)||'').trim();
 
+  // Open items across the three To Do lists, so the tab says there is something pending
+  // without having to open it. Only the world currently in view counts — the badge
+  // answers "is there anything for me right now", not "how much is outstanding overall".
+  const todoWorld = currentWorld ? data.worlds.find(w=>w.id===currentWorld.id) : null;
+  const todoOpen = [data.todo_global, data.todo_ideas, todoWorld&&todoWorld.todo]
+    .reduce((n,list)=>n+(list||[]).filter(t=>!t.done).length, 0);
+
   return (
     <div className="right-panel" style={{width:tab==="map"?"640px":"320px",minWidth:tab==="map"?"640px":"320px"}}>
       <div className="right-panel-tabs">
         <div className={`right-panel-tab ${tab==='notes'?'active':''}`} onClick={()=>setTab('notes')}>
           <i className="ti ti-notebook"></i>{currentWorld?`${currentWorld.emoji||''}Notes`:'Notes'}
+        </div>
+        <div className={`right-panel-tab ${tab==='todo'?'active':''}`} onClick={()=>setTab('todo')}>
+          <i className="ti ti-checkbox"></i>To Do{todoOpen>0&&<span className="todo-tab-badge">{todoOpen}</span>}
         </div>
         <div className={`right-panel-tab ${tab==='tools'?'active':''}`} onClick={()=>setTab('tools')}>
           <i className="ti ti-tool"></i>Tools
@@ -8076,6 +8129,7 @@ function RightPanel({tab,setTab,data,update,currentWorld,currentChar,currentPage
             />
           </>
         )}
+        {tab==='todo'&&<TodoPanel data={data} update={update} currentWorld={currentWorld}/>}
         {tab==='tools'&&<ToolsPanel data={data} currentChar={currentChar}/>}
         {tab==='claude'&&<ClaudePanel data={data} update={update} currentWorld={currentWorld} currentChar={currentChar} currentPage={currentPage} setPage={setPage}/>}
         {tab==='map'&&<RelationshipsPage data={data} update={update} initialWorld={currentWorld?.id||null}/>}
@@ -13760,6 +13814,158 @@ function Modal({modal,setModal,data,update,setData,assignLore,assignChar,assignC
   if(modal.type==='new-coll') return <div className="modal-bg"><div className="modal"><h2>New Collection</h2><div className="form-group"><label>Name</label><input autoFocus value={form.name||''} onChange={e=>f('name',e.target.value)} placeholder="Collection name"/></div><div className="form-group"><label>Public Definition</label><textarea value={form.def||''} onChange={e=>f('def',e.target.value)} placeholder="Public-facing description"/></div><div className="modal-footer"><button className="btn" onClick={()=>setModal(null)}>Cancel</button><button className="btn primary" disabled={!form.name?.trim()} onClick={()=>{const fname=(form.name.trim().replace(/[^a-zA-Z0-9_-]/g,'_'))+'.json';update(d=>d.collections.push({id:uuid(),world_id:modal.worldId||null,name:form.name.trim(),definition:form.def||'',tags:[],fandom_tags:[],access_level:'private',image:null,image_data:null,companions:[],has_been_public:false,very_nsfw:false,lorebook_display:'none',posted_at:now(),updated_at:now(),hide_on_owner_profile:false,collection_filename:fname}));window.lorekeeper.saveCollectionJson(fname,{name:form.name.trim(),definition:form.def||'',tags:[],fandom_tags:[],access_level:'private',image:null,companions:[],has_been_public:false,very_nsfw:false,lorebook_display:'none',posted_at:now(),updated_at:now(),hide_on_owner_profile:false});setModal(null);}}>Create</button></div></div></div>;
 
   return null;
+}
+
+// ── To Do panel ────────────────────────────────────────────────────────────
+// Three fixed lists, checkboxes only. Deliberately NOT a tagged/categorised
+// store: the organising happens inside the three lists and nothing else was
+// wanted. Notes keep doing the other job — reference material like tropes,
+// advanced prompts and formatting examples, where the same text living in
+// both a world note and the global pad is convenience, not duplication.
+//
+// Global and Ideas are top-level arrays; the middle list hangs off whichever
+// world is open, so global and world are readable at the same time without
+// navigating. Items are {id, text, done} and nothing else.
+
+function buildTodoMarkdown(data) {
+  const sec = (title, items) => {
+    const list = items || [];
+    if (!list.length) return [];
+    const out = ['## ' + title, ''];
+    list.forEach(t => out.push('- [' + (t.done ? 'x' : ' ') + '] ' + String(t.text || '').replace(/[\r\n]+/g, ' ')));
+    out.push('');
+    return out;
+  };
+  let body = [];
+  body = body.concat(sec('Global', data.todo_global));
+  (data.worlds || []).forEach(w => {
+    body = body.concat(sec((w.emoji ? w.emoji + ' ' : '') + (w.name || 'Untitled world'), w.todo));
+  });
+  body = body.concat(sec('Ideas', data.todo_ideas));
+  const head = ['# Lorekeeper to-do', '',
+    'Written by Lorekeeper as a plain-text backup, the same way notes are. Editing',
+    'this file does not change the app — the Notes ingest page does not read it.', ''];
+  return head.concat(body.length ? body : ['_Nothing on any list._', '']).join('\n');
+}
+
+function TodoPanel({data, update, currentWorld}) {
+  const [draft, setDraft] = useState({global: '', world: '', ideas: ''});
+  const [showDone, setShowDone] = useState({global: false, world: false, ideas: false});
+  const [editing, setEditing] = useState(null);     // {sec, id}
+  const [editText, setEditText] = useState('');
+  const saveTimer = useRef();
+  const hadItems = useRef(false);
+
+  const liveWorld = currentWorld ? data.worlds.find(w => w.id === currentWorld.id) : null;
+
+  // ONE writer, not one per mutation site. Add, toggle, edit, delete and the add-input
+  // all land in the same effect, and a sixth mutation added later does too — the bug
+  // this project keeps rediscovering is a save call attached to four of five call sites.
+  const blob = useMemo(() => buildTodoMarkdown(data), [data.todo_global, data.todo_ideas, data.worlds]);
+  const anyItems = (data.todo_global || []).length || (data.todo_ideas || []).length ||
+    (data.worlds || []).some(w => (w.todo || []).length);
+  useEffect(() => {
+    if (anyItems) hadItems.current = true;
+    // Nothing has ever been on a list: do not create the file just because the tab was opened.
+    if (!hadItems.current) return;
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      window.lorekeeper.saveNotesFile('_todo', blob).catch(() => {});
+    }, 800);
+    return () => clearTimeout(saveTimer.current);
+  }, [blob, anyItems]);
+
+  const itemsOf = (sec) => {
+    if (sec === 'global') return data.todo_global || [];
+    if (sec === 'ideas') return data.todo_ideas || [];
+    return (liveWorld && liveWorld.todo) || [];
+  };
+  const mutate = (sec, fn) => update(d => {
+    if (sec === 'global') { if (!d.todo_global) d.todo_global = []; fn(d.todo_global); return; }
+    if (sec === 'ideas') { if (!d.todo_ideas) d.todo_ideas = []; fn(d.todo_ideas); return; }
+    if (!liveWorld) return;
+    const w = d.worlds.find(x => x.id === liveWorld.id);
+    if (!w) return;
+    if (!w.todo) w.todo = [];
+    fn(w.todo);
+  });
+
+  const add = (sec) => {
+    const text = (draft[sec] || '').trim();
+    if (!text) return;
+    mutate(sec, arr => arr.push({id: uuid(), text: text, done: false}));
+    setDraft(x => Object.assign({}, x, {[sec]: ''}));
+  };
+  const toggle = (sec, id) => mutate(sec, arr => { const t = arr.find(x => x.id === id); if (t) t.done = !t.done; });
+  const remove = (sec, id) => mutate(sec, arr => { const i = arr.findIndex(x => x.id === id); if (i >= 0) arr.splice(i, 1); });
+  const commitEdit = () => {
+    if (!editing) return;
+    const text = editText.trim();
+    if (text) mutate(editing.sec, arr => { const t = arr.find(x => x.id === editing.id); if (t) t.text = text; });
+    setEditing(null); setEditText('');
+  };
+
+  // renderRow / renderSection are called as plain functions, NOT rendered as <Row/> and
+  // <Section/>. Defining a component inside another component gives it a new function
+  // identity on every render, so React unmounts and remounts its whole subtree each time
+  // — which means the add input and the edit input lose focus after every single
+  // keystroke, the state being typed into having been thrown away and rebuilt. Calling
+  // them creates no component boundary and no remount. Do not "tidy" these into JSX tags.
+  const renderRow = (sec, t) => {
+    const isEd = editing && editing.sec === sec && editing.id === t.id;
+    return (
+      <div className="todo-row" key={t.id}>
+        <input type="checkbox" checked={!!t.done} onChange={() => toggle(sec, t.id)}/>
+        {isEd
+          ? <input className="todo-edit" autoFocus value={editText}
+              onChange={e => setEditText(e.target.value)}
+              onBlur={commitEdit}
+              onKeyDown={e => { if (e.key === 'Enter') commitEdit(); if (e.key === 'Escape') { setEditing(null); setEditText(''); } }}/>
+          : <span className={t.done ? 'todo-text done' : 'todo-text'}
+              onClick={() => { setEditing({sec: sec, id: t.id}); setEditText(t.text || ''); }}
+              title="Click to edit">{t.text}</span>}
+        <button className="todo-del" onClick={() => remove(sec, t.id)} title="Delete"><i className="ti ti-x"></i></button>
+      </div>
+    );
+  };
+
+  const renderSection = (sec, label) => {
+    const all = itemsOf(sec);
+    const open = all.filter(t => !t.done);
+    const done = all.filter(t => t.done);
+    const noWorld = sec === 'world' && !liveWorld;
+    return (
+      <div className="todo-sec" key={sec}>
+        <div className="todo-sec-hdr">
+          <span className="todo-sec-name">{label}</span>
+          {!noWorld && <span className="todo-count">{open.length}</span>}
+          {done.length > 0 && <button className="todo-done-btn"
+            onClick={() => setShowDone(x => Object.assign({}, x, {[sec]: !x[sec]}))}>
+            {showDone[sec] ? 'hide' : 'show'} {done.length} done
+          </button>}
+        </div>
+        <div className="todo-list">
+          {noWorld && <div className="todo-empty">Open a world to see its list.</div>}
+          {!noWorld && all.length === 0 && <div className="todo-empty">Nothing here yet.</div>}
+          {open.map(t => renderRow(sec, t))}
+          {showDone[sec] && done.map(t => renderRow(sec, t))}
+        </div>
+        {!noWorld && <div className="todo-add">
+          <input value={draft[sec] || ''} placeholder="Add an item…"
+            onChange={e => setDraft(x => Object.assign({}, x, {[sec]: e.target.value}))}
+            onKeyDown={e => { if (e.key === 'Enter') add(sec); }}/>
+        </div>}
+      </div>
+    );
+  };
+
+  return (
+    <div className="todo-wrap">
+      {renderSection('global', 'Global')}
+      {renderSection('world', liveWorld ? ((liveWorld.emoji ? liveWorld.emoji + ' ' : '') + liveWorld.name) : 'World')}
+      {renderSection('ideas', 'Ideas')}
+    </div>
+  );
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(<App />);

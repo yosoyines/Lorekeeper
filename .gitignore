@@ -1,11 +1,13 @@
 # Personal data. The app's own folders live inside this repo's working tree, so
 # these lines are what keep a PUBLIC repo from publishing every character, note
 # and persona. Do not remove one to "tidy up" — check Backup in the spec first.
-lorekeeper-data.preshrink-*.json
-lorekeeper-data.json
-lorekeeper-data.lastgood.json
-lorekeeper-data.SUSPICIOUS.json
-lorekeeper-data.pretty.json
+# One glob rather than five exact names. Session 50 wrote a restore point called
+# lorekeeper-data.pre-posted-pass.json before a scripted edit of the data file, and it
+# matched none of the five lines that used to be here — 4 MB of every character, sitting
+# untracked and unignored in the working tree of a PUBLIC repo, one `git add -A` from
+# being published. Same shape as the Timelines/ gap found in session 47. Nothing called
+# lorekeeper-data*.json should ever be tracked, so say that instead of listing names.
+lorekeeper-data*.json
 audit-app.md
 audit-spec.md
 Companions/
