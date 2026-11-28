@@ -1,5 +1,5 @@
 # LOREKEEPER — Master Specification
-**Last updated: October 30, 2026 (session 46b)**
+**Last updated: November 28, 2026 (session 50)**
 
 **This file describes how the app works now.** Three documents, and it matters which one you open:
 
@@ -43,7 +43,7 @@ The split happened in session 37. This file had reached 220 KB, a third of it a 
 - **Images:** Stored as `image_relpath` file paths relative to `I:\Lorekeeper\` — NOT base64 in JSON (legacy base64 fields still read for backward compatibility)
 - **Launch:** `start-silent.vbs` (no terminal); `start.bat` for debugging
 - **npm packages:** `adm-zip` (backup/restore)
-- **Repository:** Private GitHub repo at Ine's account (set up June 2026)
+- **Repository:** `github.com/yosoyines/Lorekeeper`, set up June 2026 — **PUBLIC**. This line said "private" until session 50 and had been wrong since the repo was created, in the one direction that matters: the data folders sit inside this repo's working tree, so its `.gitignore` is the only thing between a public repo and every character, note and persona on the drive. The *backup* repo, `lorekeeper-data`, is the private one. See GitHub.
 
 ---
 
