@@ -14,6 +14,17 @@ The split happened in session 37. This file had reached 220 KB, a third of it a 
 ---
 
 ## Working Files
+
+> ### `lorekeeper-data.json` is not a working file. Never edit it.
+>
+> **Claude edits `index.html`, `main.js`, `preload.js` and the documents. That is the whole working set.** `lorekeeper-data.json` is Ine's data — written by the app, excluded from the source repo as personal data, and owned by the running program. Nothing in this project has ever contemplated an agent writing to it.
+>
+> **A data problem is solved by changing the app or by Ine changing it in the UI — never by editing the file.** If a field needs changing on one or two records, that is dropdowns in the UI and it takes under a minute. If it needs changing on dozens, build the affordance that changes them — a bulk action, or a one-time migration in the load path — because that is a change to `index.html`, it is reviewable, and it leaves behind a tool rather than a one-off edit nobody can repeat.
+>
+> **Why the rule is absolute rather than a judgement about scale.** Every write rewrites the entire file: there is no partial write, so any failure in the write path is not a corrupted field but a total revert to whatever the writer happened to be holding. Session 50 did exactly that — a three-field status flip, sent through a stale staged copy, silently reverted the whole file to a state fifty minutes old and destroyed a character build (card, description, 6,589 characters of example dialogue, three scenarios, a linked lorebook) plus a notes edit. `lastgood.json` was overwritten with the bad state on the next launch, so the app's own safety net went with it. The edit that caused it looked trivial, which is exactly the problem: **a rule that asks "is this one big enough to be dangerous?" gets answered "no" every single time, including the time it matters.**
+>
+> The recovery existed only by luck — an undelivered copy of the correct file, corroborated against `Notes\Standalones.md`. Do not rely on that happening twice.
+
 - Project files at `/mnt/project/` are **no longer synced**. Load `index.html`, `main.js`, `preload.js` and the three documents from the project at the start of a session.
 - Source now also includes `github-backup.js`, `github-ipc.js` (session 37) and `rclone-backup.js` (session 38).
 - `compile-check.js` sits at the repo root (session 45). Earlier versions of this file told the next session to run it while **the file did not exist** — it was written in a session, quoted here, and never saved. It needs a dev-only dependency that is deliberately NOT in `package.json`, because the app loads Babel from a CDN and must keep doing so: `npm install --no-save @babel/standalone@7.23.10`. It refuses to run against a version that does not match the one pinned in `index.html`, since otherwise it checks something the app will never execute.
