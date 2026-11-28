@@ -302,7 +302,7 @@ The pattern is structural, not carelessness: **the export builders are denylists
 ## Saucepan Tags
 659 tags embedded in the app across 15 categories. Valid for characters, lorebooks, and collections.
 
-**Content Warning tags are derived live, never hardcoded.** `CW_TAGS` is computed as `Object.keys(SAUCEPAN_TAGS).filter(id => SAUCEPAN_TAGS[id].c === 'Content Warnings')`, so the count follows the tag data automatically. **Currently 31.** Do not re-hardcode the list: it was written here as 21, the session-34 changelog implied 23, and the live value is 31 — it has drifted twice already. Read it from the code when the number matters. CW tags are shown in red and exempt from the 25-tag cap.
+**Content Warning tags are derived live, never hardcoded.** `CW_TAGS` is computed as `Object.keys(SAUCEPAN_TAGS).filter(id => SAUCEPAN_TAGS[id].c === 'Content Warnings')`, so the count follows the tag data automatically. **Currently 35.** Do not re-hardcode the list: it was written here as 21, the session-34 changelog implied 23, and the live value is 31 — it has drifted twice already. Read it from the code when the number matters. CW tags are shown in red and exempt from the 25-tag cap.
 
 ---
 
@@ -1310,11 +1310,33 @@ The panel was rewritten in session 40 because it listed examples without the rul
 
 ## Saucepan Tag System (session 34)
 
-`SAUCEPAN_TAGS` (plain JS block, pure data — not part of the Babel budget) is Lorekeeper's local mirror of Saucepan's tag reference: `{id: {c: category, d: description}}`, 659 entries. `TAG_CATEGORIES` lists the 15 known categories in display order.
+`SAUCEPAN_TAGS` (plain JS block, pure data — not part of the Babel budget) is Lorekeeper's local mirror of Saucepan's tag reference: `{id: {c: category, d: description}}`, **728 entries** as of session 50 (727 live on the site plus `mythological`, below). `TAG_CATEGORIES` lists the 15 known categories in display order.
 
 **This mirror will drift again.** It was last synced 19 Aug 2026 against a 658-tag PDF export. There is no live sync — if Saucepan adds, renames, or re-categorises tags, Lorekeeper won't know until someone re-runs this audit. Re-running it needs a PDF (or any source with real embedded text) of the site's `All Tags` reference page — a screenshot is not sufficient unless captured at native resolution, since a scaled-down screenshot cannot be recovered by upscaling.
 
-**`mythological` is a known loose end.** It exists in `SAUCEPAN_TAGS` but had no match anywhere in the 658-tag audit — not by id, not by any plausible description similarity. It was kept rather than deleted, since "no match found in this audit" isn't proof it's gone from the site. Worth Ine checking directly; if it's confirmed gone, remove the key and add a `TAG_ID_REPAIR` entry only if there's a real successor, otherwise any character still carrying that tag keeps it as an orphaned string (harmless — Lorekeeper doesn't validate tags against `SAUCEPAN_TAGS`, it only uses it for autocomplete/description lookup).
+**`mythological` is resolved: keep it.** It was a loose end from the 658-tag audit — absent from the public tag list by id and by description, with no plausible successor beyond `mythical`, and kept on the grounds that "not in this audit" is not proof of removal. The 727-tag audit in session 50 confirmed it is still missing from the public list, and it is in use on two items (`Althaem · The Last Unicorn` and the `Book of Yokai` lorebook).
+
+The deciding evidence came from the test companion Ine tagged on Saucepan and exported: **`mythological` came back in `tags[]`**, which means it is still selectable and still valid server-side. So the public browse page is **not** a complete list of valid ids — it is the promoted set. A tag absent from it may be delisted rather than deleted, and the two items carrying it are fine.
+
+**Consequence for future audits:** a tag missing from a scrape is evidence of delisting, never proof of removal, and is not grounds for a migration on its own. Confirm against a real export before touching anyone's data.
+
+### Tag ids can only be learned from a real export (session 50)
+
+Saucepan's public tag list shows a display name, an emoji, a description and an added-date, and **never the backend id**. Every id in `SAUCEPAN_TAGS` that was not read off a real export is a guess at the site's snake_case convention, and the guess is wrong often enough to matter: of the 24 tags added in session 50, Ine tagged a test companion with all of them on the site and exported it, and **7 of 24 guesses were wrong**.
+
+| Guessed | Actual |
+|---|---|
+| `masked` | `masked_character` |
+| `nudist` | `nudist_naturist` |
+| `conversion_therapy` | `conversion_therapy_identity_coercion` |
+| `genital_injury` | `genital_injury_mutilation` |
+| `overstimulation` | `sexual_overstimulation` |
+| `sounding` | `urethral_play_sounding` |
+| `cult` | `cult_high_control_group` |
+
+No pattern predicts these. The site keeps a qualifier the display name drops (`Nudist` → `nudist_naturist`, `Sounding` → `urethral_play_sounding`), or adds a disambiguating prefix (`Overstimulation` → `sexual_overstimulation`), or does neither — `Goth`, `Possessive`, `Single Parent`, `Time Loop`, `Classmate` and `First Love` are all exactly their slug. The one flagged in advance as least likely to be right, `bimbofication_himbofication`, was correct.
+
+**So: never ship guessed ids.** The whole cost of confirming them is one test companion, tagged on the site and exported, and it takes minutes. A wrong id is silent — it looks fine in Lorekeeper's picker and only fails when Saucepan receives it.
 
 **`TAG_ID_REPAIR` is migration plumbing, not a permanent structure.** It exists solely to let `migrateTagArray()` (plain JS block) fix up old ids sitting in existing `.tags` arrays on load. Once every affected character/lorebook/collection/world has been opened at least once post-update, every mapped old id is gone from the data and the map does nothing further — it's safe to leave in place indefinitely (the scan is cheap and a no-op once nothing matches), but it should not be extended for anything other than actual id renames confirmed against source data.
 
