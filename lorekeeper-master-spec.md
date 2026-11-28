@@ -990,9 +990,14 @@ Unit-tested against code **extracted from the shipped file**: 77 assertions on m
 - **`posted_dates` is stamped with the *scheduled* date, not the click date** (fixed session 32). The old handler always pushed today's date, so marking a companion late recorded it on the wrong calendar day. That value also feeds `getNextCycleWorld`'s head detection, so a wrong date skewed release-cycle ordering as well as the calendar.
 
 ### Site Checklist
-- Shows items edited since last export: characters (`status==='posted'`), lorebooks/collections (`has_been_public` **or** `access_level==='public'`)
+- Shows items edited since last export: characters (`status==='posted'`), lorebooks (`status==='posted'`), collections (`has_been_public` **or** `access_level==='public'`)
 - Character condition: stale (`updated_at > site_last_synced_at`) **or never synced** (`site_last_synced_at` doesn't exist yet). The "never synced" half was added June 19 — previously an item that had never been through Lorekeeper's export flow (e.g. posted some other way, or batch-imported already-posted) would never appear here no matter how many times it was edited, since the old condition required `site_last_synced_at` to already exist.
-- Lorebook/collection condition (fixed session 18): same stale-or-never-synced logic, but the eligibility check used to require `has_been_public===true` — which only becomes true *after* a successful first export. A **brand-new** lorebook or collection set to `access_level:'public'` for the first time had no way to ever appear here, since it had never been public before and thus had no chance to flip `has_been_public`. Now also catches `access_level==='public'` directly, independent of `has_been_public`, so new public items get caught for their first export.
+- **Lorebook eligibility is `status==='posted'`, fixed session 50. The two fields it used before were both wrong, and this is the thing not to re-break.**
+  - `access_level` is **Saucepan visibility, not publication state.** A lorebook attached to a companion is routinely `private` — live on the site and retrievable by the model, just not browsable by the public, so a secret stays a secret until play uncovers it. Ren, Gabriel and Tsurugi Kai - Members are all that shape. Gating the checklist on `public` therefore hid precisely the lorebooks most likely to be edited after release, which is how Gabriel and Ren were edited in November and never flagged.
+  - `has_been_public` is **dead code.** Nothing in the app has ever assigned it; it is only read off imported JSON, and Saucepan does not send the field. 12 of 31 lorebooks carry `true` from some earlier build. The session-18 note that used to sit here described a fix to a clause that never fired.
+  - `status` is the field that means published: `draft` = pending, shows in the Drafts panel; `ready` = finished but not uploaded yet; `posted` = live on Saucepan. Same vocabulary characters already use.
+  - **Exporting a lorebook now stamps `status='posted'` alongside `site_last_synced_at`** — in `exportLore` and in the world ZIP — so the field maintains itself and nobody has to remember to set it. Collections keep the old gate: they have no `status` field, only private/public.
+  - Before session 50 the panel showed **zero of 31 lorebooks** and would have gone on doing so for ever.
 - Export button stamps `site_last_synced_at` -> item disappears from list
 - Help button explains the workflow
 - Implemented as its own component, `SiteChecklistPanel`, rather than an inline IIFE inside `DashboardPage`. This is a hard requirement, not a style preference: the panel's "show help" toggle needs a `useState`, and a `useState` called conditionally inside an IIFE that early-returns (`if (pending.length===0) return null`) violates React's Rules of Hooks — the hook count differs between renders depending on whether `pending` is empty, which crashes the entire Dashboard the moment `pending.length` changes between 0 and 1+. This crashed in production once. Any future "list panel with a local UI toggle" pattern on the Dashboard must be its own component for the same reason.
@@ -1002,7 +1007,7 @@ Unit-tested against code **extracted from the shipped file**: 77 assertions on m
 - Characters: posted with no `posted_dates`
 - Lorebooks: no `image_id`, no local image, no tags, definition protection open
 - Collections: no `image.id`, no local image, no tags, no description
-- Only flags public or previously-public items
+- Only flags public or previously-public items — **`isPublished = access_level==='public' || has_been_public`, which is the same wrong test the Site Checklist had before session 50 and has not been changed yet.** It is on the roadmap. The open question is which gate is right here: `posted` matches the Site Checklist but stops checking a `ready` lorebook for a missing image at exactly the moment that matters, so `status!=='draft'` may be the better answer for a quality panel. Deliberately left alone rather than changed by analogy.
 
 ### Upcoming Panel + Release Cycle
 - Next scheduled characters; configurable world posting order; drag to reorder

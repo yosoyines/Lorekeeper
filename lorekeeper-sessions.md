@@ -577,3 +577,29 @@ Three findings from doing it at scale. **The test is not length, it is whether t
 **The help manual's Settings section had drifted from the page.** One "Font size" where there are two set separately, three backup routes where there are four, and no mention of Context window, Extra assistant instructions, Task presets or About. Rewritten to mirror the page section by section. **Validated by evaluating `HELP_SECTIONS` rather than trusting the compile** — a malformed object in that array compiles and renders wrong.
 
 **Session numbering: this is 47, and I got it wrong twice.** First I wrote 42, which the log already held (Oct 13-14), along with 43. Renumbered to 44 — also wrong: the spec references sessions 45, 46 and 46b, and the roadmap is dated session 46b, 30 October. **The sessions log stops at 43 and has no entries for 44, 45, 46 or 46b**, so the file cannot be trusted as the source of the next number. The spec and the roadmap can. Both earlier labels are in pushed commit messages that cannot be corrected.
+
+## Session 50
+
+**Nov 28**
+
+**The Site Checklist had been showing zero of 31 lorebooks, silently, for as long as it has existed.** Ine reported it the ordinary way — she had updated the Gabriel and Ren lorebooks, both already published, and nothing flagged them for re-export. The panel was not broken in the sense of throwing anything. It was asking the wrong question and getting a truthful answer.
+
+**The gate was `(has_been_public || access_level==='public')` and both halves were wrong.**
+
+`has_been_public` is dead code. Nothing in the app assigns it, ever. It is only read off imported JSON and Saucepan does not send that field. Twelve of the 31 lorebooks carry `true` from some earlier build, which is enough to make the field look alive if you only read the data and not the writers. The comment sitting above the clause described a session-18 fix to behaviour that never ran.
+
+`access_level` is worse, because it is live and plausible and means something else entirely. **It is Saucepan visibility, not publication state.** A lorebook attached to a companion is routinely `private` — on the site, retrievable by the model, simply not browsable by the public, so a secret in it is discovered through play rather than read off a page. Ren, Gabriel and Tsurugi Kai - Members are all exactly that. So the gate was not merely incomplete: **it filtered out the lorebooks most likely to be edited after release, which is the entire population the panel exists to catch.**
+
+**I proposed a one-line fix before looking at the data, and it was wrong.** The suggestion was to gate on `status==='posted'`, matching the characters half of the same panel. Reading `lorekeeper-data.json` after Ine granted drive access: characters are 53 posted / 10 ready / 17 draft, lorebooks are **0 posted / 28 ready / 3 draft**. The fix would have flagged nothing at all, and would have looked like the old behaviour, and would have been much harder to diagnose the second time. **A gate change is a data question, not a code question — the field has to be read before the filter is written.**
+
+`posted` is still the right answer, it just has no data behind it yet. `ready` turns out to mean "finished, publish it when you get to it," not "published" — so the existing vocabulary already has the three states needed and only the third was never used for lorebooks.
+
+**Two guesses about Ine's own data, both wrong, both corrected by her and not by me.** First that `public` meant published. Then that `ready` might serve as a proxy for it. Both came from reading field names and inferring intent. The useful move in each case would have been one question. Session 47 recorded *check, then answer*; the failure mode here is adjacent and needs its own line: **check, then answer, and when the thing to check is what a field means to the person using it, the check is asking them.**
+
+**Export now stamps `status='posted'` next to `site_last_synced_at`**, in `exportLore` and in the world ZIP, so the field maintains itself from here and the gap cannot silently reopen. Collections keep the old gate — they have no `status` field, only private/public.
+
+**The same wrong test survives in the Lorekeeper Checklist** (`isPublished = access_level==='public' || has_been_public`, two call sites). Left alone deliberately rather than fixed by analogy: that panel flags quality gaps — missing image, missing tags — and gating it on `posted` would stop checking a `ready` lorebook at exactly the moment the check is worth most. `status!=='draft'` is probably right there, but it is a different question and it is on the roadmap as one.
+
+**The project-attached copies of `index.html` and the spec are stale and I read them first.** The attached `index.html` was 776 KB against 952 KB on disk, and showed two Babel blocks where the file has four. Nothing downstream broke, because the checklist code happened to be identical in both, but every line number I quoted in the first half of the session was wrong and the block measurements I offered were from a file that has not existed for some time. **Stage from `I:\Lorekeeper\src\` or read the repo; the project docs are a convenience copy and are not the source.** Verified this time that repo `src/index.html` and the disk file are byte-identical before editing, which is the check session 47 added after nearly regressing the working copy.
+
+**`compile-check.js` again, and again it corrected a guess.** Having measured source sizes off the stale file I had said the blocks were comfortable. Measured properly after the edit: **322 / 352 / 212 / 196 KB compiled, block 2 at 70%** — unchanged by this work, still the one with headroom pressure, and still the number that matters rather than the source size I quoted.

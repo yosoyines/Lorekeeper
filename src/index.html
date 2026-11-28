@@ -4707,7 +4707,7 @@ function App() {
       || (l.lorebook_filename ? (l.lorebook_filename.endsWith('.json') ? l.lorebook_filename : l.lorebook_filename+'.json') : null)
       || (l.name+"-lorebook.json");
     window.lorekeeper.exportFile({ defaultName: _loreDefault, content: JSON.stringify(safe, null, 2), folder:"Lorebooks" }).then(res=>{
-      update(d=>{const lb=d.lorebooks.find(x=>x.id===l.id);if(!lb)return;lb.site_last_synced_at=new Date().toISOString();if(res&&res.fileName)lb.export_filename=res.fileName;});
+      update(d=>{const lb=d.lorebooks.find(x=>x.id===l.id);if(!lb)return;lb.site_last_synced_at=new Date().toISOString();lb.status='posted';if(res&&res.fileName)lb.export_filename=res.fileName;});
     });
   };
 
@@ -4754,7 +4754,7 @@ function App() {
       update(d => {
         const now = new Date().toISOString();
         wChars.forEach(c => { const ch = d.characters.find(x => x.id === c.id); if(ch) ch.site_last_synced_at = now; });
-        wLores.forEach(l => { const lb = d.lorebooks.find(x => x.id === l.id); if(lb) lb.site_last_synced_at = now; });
+        wLores.forEach(l => { const lb = d.lorebooks.find(x => x.id === l.id); if(lb) { lb.site_last_synced_at = now; lb.status = 'posted'; } });
         wColls.forEach(c => { const cl = d.collections.find(x => x.id === c.id); if(cl) cl.site_last_synced_at = now; });
       });
       alert("Exported " + files.length + " files (" + mb + " MB)\n" + wChars.length + " characters, " + wLores.length + " lorebooks, " + wColls.length + " collections");
@@ -8092,13 +8092,21 @@ function SiteChecklistPanel({data, openChar, openLore, openColl}) {
     const world=data.worlds.find(w=>w.id===c.world_id);
     pending.push({key:'sc-'+c.id,type:'character',id:c.id,thumb:c.image,thumbIcon:'ti-user',name:c.display_name||c.name,sub:world?.name||'—',onClick:()=>openChar(c,'export')});
   });
-  // Lorebooks/collections: flag anything currently public that's either never been synced
-  // or has changed since its last sync. Previously this only checked has_been_public, which
-  // meant a brand-new lorebook/collection set to public for the first time would never show
-  // up here at all (has_been_public only becomes true after a first successful export) —
-  // there was no way to discover "this new public item needs its first export" through the
-  // checklist. Now it also catches access_level==='public' on its own.
-  data.lorebooks.filter(l=>(l.has_been_public||l.access_level==='public')&&(!l.site_last_synced_at||l.updated_at>l.site_last_synced_at)).forEach(l=>{
+  // Lorebooks: flag anything POSTED that has either never been synced or has changed since
+  // its last sync — the same test the characters above use.
+  //
+  // This used to gate on (has_been_public || access_level==='public') and that was wrong
+  // twice over. access_level is SAUCEPAN VISIBILITY, not publication: a lorebook attached
+  // to a companion is routinely private — live on the site, retrievable by the model, just
+  // not browsable by the public. Gating on it hid exactly the lorebooks most likely to be
+  // edited after release. And has_been_public is dead: nothing in the app ever assigns it,
+  // it is only ever read off imported JSON, and Saucepan does not send that field — so the
+  // clause the comment here used to describe never fired at all.
+  //
+  // status is the field that means published: draft = pending, shows in the drafts panel;
+  // ready = finished but not uploaded yet; posted = live on Saucepan. Exporting now stamps
+  // posted (see exportLore and the world ZIP), so this maintains itself going forward.
+  data.lorebooks.filter(l=>l.status==='posted'&&(!l.site_last_synced_at||l.updated_at>l.site_last_synced_at)).forEach(l=>{
     const world=data.worlds.find(w=>w.id===l.world_id);
     pending.push({key:'sl-'+l.id,type:'lorebook',id:l.id,thumb:null,thumbIcon:'ti-book',thumbColor:'var(--amber)',name:l.name,sub:world?.name||'Standalone',onClick:()=>openLore(l,'export')});
   });
