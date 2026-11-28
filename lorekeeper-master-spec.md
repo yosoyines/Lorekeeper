@@ -296,6 +296,22 @@ The pattern is structural, not carelessness: **the export builders are denylists
 - `id`, `name`, `world_id` (null = global)
 - `fields` — any subset of: `display_name_format`, `short_description`, `full_description`, `card`, `formatting_instructions`, `advanced_prompt`, `access_level`, `sus`, `very_sus`, `temperature_offset_percentage`, `locked_starting_message`, `open_definition`, `tags[]`, `fandom_tags[]`
 
+### Applying a template to a character that already exists (session 50)
+
+Character templates only ever ran at creation, from the New Character modal. Forget to pick one and there was no way back — unlike lorebook templates, which have had a Re-apply button all along. `ApplyTemplatePanel` on the character **Settings** tab closes that, and a preselect in the New Character modal stops it happening in the first place.
+
+**It replaces the fields the template SETS and leaves every other field alone.** This is not a softer reading of "replace everything" — Ine's own templates make the distinction load-bearing. **Shinsengumi** defines no `formatting_instructions` and no `advanced_prompt`; **Multibot** defines neither description; **Tsurugi-kai** no `short_description`. A blanket replace would blank exactly the fields this feature exists to fill, and forgetting formatting instructions is the complaint that prompted it.
+
+**A field counts as set when it is not `undefined`, `''`, `false`, `null`, or an empty array** — `tplFieldSet()`, which is the same test the template Export MD already used, kept identical deliberately. Consequence worth knowing: **a checkbox stored as `false` reads as unset, so a template cannot force a flag OFF.** That is the right trade, because the alternative is every template silently clearing every flag it does not mention.
+
+**The warning names the fields rather than warning in the abstract.** `templateChanges(tpl, c)` returns one entry per field that would actually change — skipping fields already equal to the template — and the panel lists each as `Character Card  7,605 chars → 1,240 chars` before anything is clicked. Confirm is a second step, and the button says `Overwrite 8 fields` rather than "OK". **Undo is on the strip where the action happened**, holding a snapshot of the previous values, per the session-43 lesson about controls that make you go and find them.
+
+**`display_name_format` is a format, not a value** — `{{name}}` is substituted against the character's own name, and the change row compares against `display_name`, which is the field actually written.
+
+**New Character modal preselect.** `autoTemplateId(data, wid)` returns the world's template **only when that world has exactly one**, which every world of Ine's currently does. Globals are never auto-picked: there are two (Base and Multibot) and choosing between them for a standalone is hers. `form.templateId` stays `undefined` until touched, so an explicit **None** still sticks. No new field on the world — a `default_template_id` was considered and is not needed while one-template-per-world holds.
+
+> **A standalone character's `world_id` is null, and a global template's `world_id` is also null.** An unguarded `t.world_id === charData.world_id` therefore puts every global into the World group as well, duplicating it in the dropdown — and would auto-preselect one if there were ever exactly one global. The world list is guarded on `charData.world_id` being truthy. This was caught by server-rendering a real standalone character, not by reading the code.
+
 ### Lorebook Template (per-world entry templates)
 - `id`, `world_id`, `name`, `title_template`, `template_text`, `lorebook_id`
 - **Storage note:** unlike `plot_archetypes` (nested directly on the `World` object, see above), this is a **flat top-level array** at `data.lorebook_templates[]`, with each entry tagged with its own `world_id` to associate it. Both patterns correctly scope content per-world functionally, but they're structured differently — worth knowing when writing any code that touches both, since "copy the world object" (which `plot_archetypes` rides along with automatically) does **not** also carry `lorebook_templates`. This caused a real bug — see Backup & Restore.
@@ -385,7 +401,7 @@ Tab count reduced 13 → 11 in session 25: Example Dialogue merged into Formatti
 6. **Portraits** — up to 10 slots, drag to reorder, platform image ID per slot
 7. **Lorebooks** — cross-world lorebook picker
 8. **Collections** — cross-world collection picker
-9. **Settings** — access level, temperature %, spicy flags, booleans, companion_folder; **Update from JSON / Export JSON / Export MD** (moved here from old Export tab, session 25); Delete Character button
+9. **Settings** — access level, temperature %, spicy flags, booleans, companion_folder; **Apply a template** (session 50, see below); **Update from JSON / Export JSON / Export MD** (moved here from old Export tab, session 25); Delete Character button
 10. **Schedule** — status (draft/ready/posted), schedule dates, posted date. Setting status to "Posted" auto-stamps today's date into `posted_dates` if empty
 11. **Lorebook Entry** — fill world lorebook template for this character; save directly to lorebook
 

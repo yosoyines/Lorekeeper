@@ -357,6 +357,15 @@
   .todo-add input { width: 100%; background: var(--bg3); border: 1px solid var(--border); color: var(--text); border-radius: var(--r); padding: 5px 8px; font-size: 12px; outline: none; font-family: inherit; }
   .todo-add input:focus { border-color: var(--accent); }
   .todo-empty { font-size: 11px; color: var(--text3); padding: 5px 8px; line-height: 1.5; }
+  /* ── Apply template panel ── */
+  .at-row { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; font-size: 12px; border-bottom: 1px solid var(--border); }
+  .at-row:last-child { border-bottom: none; }
+  .at-label { color: var(--text2); flex: 0 0 180px; }
+  .at-from { color: var(--text3); text-decoration: line-through; }
+  .at-arrow { color: var(--text3); }
+  .at-to { color: var(--text); }
+  .at-warn { background: var(--bg3); border: 1px solid var(--amber); border-radius: var(--r); padding: 10px 12px; font-size: 12px; color: var(--text2); line-height: 1.6; }
+  .at-done { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--r); padding: 8px 12px; font-size: 12px; color: var(--text2); display: flex; align-items: center; gap: 10px; }
   .todo-tab-badge { font-size: 10px; background: var(--accent); color: var(--bg); border-radius: 8px; padding: 0 5px; line-height: 15px; min-width: 16px; }
   .ctx-menu { position: fixed; background: var(--bg2); border: 1px solid var(--border2); border-radius: var(--r); padding: 4px; z-index: 500; min-width: 160px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
   .ctx-item { padding: 7px 12px; font-size: 13px; color: var(--text2); cursor: pointer; border-radius: 4px; display: flex; align-items: center; gap: 8px; }
@@ -4304,6 +4313,44 @@ function applyMerge(local, backup, plan, resolutions) {
   }
   // settings: never touch — stays as local
   return merged;
+}
+
+// A template field counts as SET when it is not undefined, empty, false or null —
+// the same test the template Export MD already uses, kept identical on purpose.
+// Consequence worth knowing: a checkbox stored as false reads as unset, so a template
+// cannot force a flag OFF. That is correct here, because the alternative is that every
+// template silently clears every flag it does not mention.
+function tplFieldSet(v){
+  if(v===undefined||v===''||v===false||v===null) return false;
+  if(Array.isArray(v)&&v.length===0) return false;
+  return true;
+}
+
+// The template a NEW character in this world should start from: the world's own, and
+// only when it has exactly one. Globals are never auto-picked — Ine has two (Base and
+// Multibot) and choosing between them is hers to make.
+function autoTemplateId(data, wid){
+  if(!wid||wid==='__none__') return '';
+  const worldT=(data.templates||[]).filter(t=>t.world_id===wid);
+  return worldT.length===1?worldT[0].id:'';
+}
+
+// Which fields applying this template to this character would actually overwrite.
+// Fields the template leaves unset are NOT touched: Ine's Shinsengumi template defines
+// no formatting_instructions and Multibot no descriptions, so a blanket replace would
+// blank exactly the fields this feature exists to fill.
+function templateChanges(tpl, c){
+  const tf=(tpl&&tpl.fields)||{};
+  const out=[];
+  TEMPLATE_FIELDS.forEach(([key,label])=>{
+    if(!tplFieldSet(tf[key])) return;
+    const next=key==='display_name_format'?String(tf[key]).replace('{{name}}',c.name||''):tf[key];
+    const cur=key==='display_name_format'?c.display_name:c[key];
+    const same=Array.isArray(next)?JSON.stringify([...(cur||[])])===JSON.stringify(next):cur===next;
+    if(same) return;
+    out.push({key,label,field:key==='display_name_format'?'display_name':key,cur,next});
+  });
+  return out;
 }
 
 const TEMPLATE_FIELDS = [
@@ -10056,6 +10103,11 @@ function CharDetailPage({char,data,update,initialTab,exportChar,importJSON,setMo
                 </div>
               </div>
               <div style={{paddingTop:8,borderTop:'1px solid var(--border)'}}>
+                {/* keyed by character so the preselected template resets when you switch
+                    characters — the panel stays mounted across a selection change otherwise */}
+                <ApplyTemplatePanel key={charData.id} charData={charData} data={data} updChar={updChar}/>
+              </div>
+              <div style={{paddingTop:8,borderTop:'1px solid var(--border)'}}>
                 <CharExportTab charData={charData} data={data} exportChar={exportChar} importJSON={importJSON} updChar={updChar}/>
               </div>
               <div style={{paddingTop:8,borderTop:'1px solid var(--border)'}}>
@@ -13759,8 +13811,16 @@ function Modal({modal,setModal,data,update,setData,assignLore,assignChar,assignC
       const worldT=(data.templates||[]).filter(t=>t.world_id===wid);
       const allT=[...globalT,...worldT];
       if(allT.length===0) return null;
+      // Preselect the world's template when it has exactly one, which every world
+      // currently does. Forgetting to pick one is the actual failure the Apply Template
+      // panel exists to clean up after; this stops it happening in the first place.
+      // Only when there is exactly one and only for a world: a standalone character
+      // picks between the globals, and guessing there would be worse than not guessing.
+      // form.templateId is undefined until touched, so an explicit "None" still sticks.
+      const autoId=autoTemplateId(data,wid);
+      const effTplId=form.templateId!==undefined?form.templateId:autoId;
       return <div className="form-group"><label>Template <span style={{color:'var(--text3)',fontWeight:'normal',textTransform:'none',letterSpacing:0,fontSize:11}}>— pre-fills character fields</span></label>
-        <select value={form.templateId||''} onChange={e=>f('templateId',e.target.value)}>
+        <select value={effTplId||''} onChange={e=>f('templateId',e.target.value)}>
           <option value="">None</option>
           {globalT.length>0&&<optgroup label="Global">{globalT.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>}
           {worldT.length>0&&<optgroup label="World">{worldT.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>}
@@ -13772,7 +13832,8 @@ function Modal({modal,setModal,data,update,setData,assignLore,assignChar,assignC
     <button id="create-char-btn" className="btn primary" disabled={!form.name?.trim()} onClick={()=>{
       const wid=form.wid||modal.worldId||'';
       const worldId=wid==='__none__'?null:wid||null;
-      const tpl=(data.templates||[]).find(t=>t.id===form.templateId);
+      const effTplId=form.templateId!==undefined?form.templateId:autoTemplateId(data,wid);
+      const tpl=(data.templates||[]).find(t=>t.id===effTplId);
       const tf=tpl?.fields||{};
       const effectiveFolder = form.folder!==undefined ? form.folder.trim() : (form.name||'').replace(/[^a-zA-Z0-9_-]/g,'_');
       update(d=>d.characters.push({
@@ -13826,6 +13887,123 @@ function Modal({modal,setModal,data,update,setData,assignLore,assignChar,assignC
 // Global and Ideas are top-level arrays; the middle list hangs off whichever
 // world is open, so global and world are readable at the same time without
 // navigating. Items are {id, text, done} and nothing else.
+
+// ── Apply a template to a character that already exists ────────────────────
+// Character templates only ran at creation; forget to pick one and there was no way
+// back, unlike lorebook templates which have had Re-apply all along.
+//
+// It REPLACES the fields the template sets and leaves the rest alone. Not a softer
+// reading of "replace everything" — Ine's own templates make the distinction
+// load-bearing: Shinsengumi sets no formatting_instructions and Multibot no
+// descriptions, so blanking unset fields would erase exactly what this exists to fill.
+// What it does replace, it replaces whole, and the panel names every field first
+// rather than warning in the abstract.
+
+function ApplyTemplatePanel({charData, data, updChar}) {
+  // charData.world_id is null for a standalone, and a GLOBAL template's world_id is
+  // also null — so an unguarded equality puts every global in the World group as well,
+  // and would auto-preselect one if there were exactly one global.
+  const worldT = charData.world_id ? (data.templates || []).filter(t => t.world_id === charData.world_id) : [];
+  const globalT = (data.templates || []).filter(t => !t.world_id);
+  const [tplId, setTplId] = useState(worldT.length === 1 ? worldT[0].id : '');
+  const [confirming, setConfirming] = useState(false);
+  const [undo, setUndo] = useState(null);     // {name, fields:{field:previousValue}}
+
+  if (!worldT.length && !globalT.length) return null;
+
+  const tpl = (data.templates || []).find(t => t.id === tplId);
+  const changes = tpl ? templateChanges(tpl, charData) : [];
+
+  const fmt = (v) => {
+    if (Array.isArray(v)) return v.length ? v.length + (v.length === 1 ? ' tag' : ' tags') : 'none';
+    if (typeof v === 'boolean') return v ? 'yes' : 'no';
+    if (v === undefined || v === null || v === '') return 'empty';
+    const str = String(v);
+    return str.length > 40 ? str.length.toLocaleString() + ' chars' : str;
+  };
+
+  const apply = () => {
+    const snap = {};
+    changes.forEach(ch => { snap[ch.field] = charData[ch.field]; });
+    updChar(c => { changes.forEach(ch => { c[ch.field] = Array.isArray(ch.next) ? [...ch.next] : ch.next; }); });
+    setUndo({name: tpl.name, count: changes.length, fields: snap});
+    setConfirming(false);
+  };
+
+  const revert = () => {
+    const f = undo.fields;
+    updChar(c => { Object.keys(f).forEach(k => { c[k] = Array.isArray(f[k]) ? [...f[k]] : f[k]; }); });
+    setUndo(null);
+  };
+
+  // Undo lives on the strip where the action happened, not at the top of the panel.
+  if (undo) {
+    return (
+      <div className="field-block">
+        <label>Apply a template</label>
+        <div className="at-done">
+          <i className="ti ti-check" style={{color: 'var(--green)'}}></i>
+          <span style={{flex: 1}}>Applied <strong>{undo.name}</strong> — {undo.count} {undo.count === 1 ? 'field' : 'fields'} replaced.</span>
+          <button className="btn" style={{padding: '3px 9px', fontSize: 12}} onClick={revert}>
+            <i className="ti ti-arrow-back-up"></i>Undo
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="field-block">
+      <label>Apply a template <span style={{color: 'var(--text3)', fontWeight: 'normal', textTransform: 'none', letterSpacing: 0, fontSize: 11}}>— overwrites the fields the template sets</span></label>
+      <select value={tplId} onChange={e => { setTplId(e.target.value); setConfirming(false); }}>
+        <option value="">— Select a template —</option>
+        {worldT.length > 0 && <optgroup label="World">{worldT.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>}
+        {globalT.length > 0 && <optgroup label="Global">{globalT.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>}
+      </select>
+
+      {tpl && changes.length === 0 && (
+        <div className="todo-empty" style={{padding: '8px 0 0'}}>
+          Nothing to change — this character already matches every field {tpl.name} sets.
+        </div>
+      )}
+
+      {tpl && changes.length > 0 && !confirming && (
+        <div style={{marginTop: 10}}>
+          <div style={{fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text3)', marginBottom: 4}}>
+            Would replace {changes.length} {changes.length === 1 ? 'field' : 'fields'}
+          </div>
+          {changes.map(ch => (
+            <div className="at-row" key={ch.key}>
+              <span className="at-label">{ch.label}</span>
+              <span className="at-from">{fmt(ch.cur)}</span>
+              <span className="at-arrow">→</span>
+              <span className="at-to">{fmt(ch.next)}</span>
+            </div>
+          ))}
+          <div className="export-row" style={{marginTop: 10}}>
+            <button className="btn" onClick={() => setConfirming(true)}>
+              <i className="ti ti-template"></i>Apply {tpl.name}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tpl && changes.length > 0 && confirming && (
+        <div style={{marginTop: 10, display: 'flex', flexDirection: 'column', gap: 10}}>
+          <div className="at-warn">
+            <strong>{tpl.name}</strong> will overwrite {changes.length} {changes.length === 1 ? 'field' : 'fields'} on <strong>{charData.display_name || charData.name}</strong>, listed above. Everything else is left alone.
+          </div>
+          <div className="export-row">
+            <button className="btn" onClick={() => setConfirming(false)}>Cancel</button>
+            <button className="btn danger" onClick={apply}>
+              <i className="ti ti-check"></i>Overwrite {changes.length} {changes.length === 1 ? 'field' : 'fields'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function buildTodoMarkdown(data) {
   const sec = (title, items) => {
