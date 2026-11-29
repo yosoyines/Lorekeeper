@@ -620,7 +620,7 @@ Built to Ine's specification, which was tighter than the one I had proposed an h
 
 **`.gitignore` had the session-47 gap again, and I made it myself.** Before the scripted edit of `lorekeeper-data.json` I wrote a restore point beside it called `lorekeeper-data.pre-posted-pass.json`. The ignore list named five data files exactly and that was not one of them — 4 MB of every character, untracked and unignored, in the working tree of a **public** repo, one `git add -A` from publication. Exactly the shape of the `Timelines/` miss, found the same way: by listing the folder rather than by thinking about it. Replaced the five exact names with `lorekeeper-data*.json`, because nothing by that name should ever be tracked and a glob cannot be outrun by a file I invent later.
 
-**The lorebook pass finished.** 25 posted, 3 ready and genuinely unpublished (The Sanctuary, Chat Prompt Lorebook, School of magic), 3 drafts. The Site Checklist shows six lorebooks and four characters.
+**The lorebook pass finished.** 25 posted, 3 set back to `ready`, 3 drafts. The Site Checklist shows six lorebooks and four characters. **The three set back to `ready` were a misreading and are corrected later the same session** — see the entry below.
 
 **The To Do panel did not reach the machine, and the write reported success.** Ine restarted Lorekeeper and the tab was not there. The file on disk was byte-identical to the previous commit — the revert — while `device_commit_files` had returned `written` for the version with the panel in it. The staged copy had been refreshed and the commit sent moments later; what landed was the file that had been sitting at that staged path from the write before it. A stale read at the bridge, reported as a success.
 
@@ -693,3 +693,18 @@ The Help entry claimed the split was "by what is _missing_, not by the status yo
 Coverage went 18 → 29 lorebooks with zero newly flagged, so nothing changed on screen. Collections keep the old gate; they have no `status` field.
 
 Ine also asked, checking my earlier proposal back at me, whether I had meant that staleness should drive re-export regardless of private or public access. I had, and it already shipped that morning — but she was right to ask rather than assume, with three similarly-named panels in play and me having been wrong about this exact distinction twice already.
+
+### A misread of one word, and the two things it had been used to prove
+
+Ine, reading back the gate reasoning: *"Sanctuary is on the site, it's Theodore's lorebook. Chat prompt is what I use for chats, which is pretty much on the site. School of magic is also on the site, just private."*
+
+Earlier the same day I had asked whether those three were live and been told **"sanctuary, chat prompt lorebook and school of magic are ready and private."** I read *ready* as the status value. She meant finished, and private in the Saucepan sense. So I set three posted lorebooks back to `ready` and then cited them twice as established fact.
+
+**What they had been used to prove, and what survives:**
+
+1. **That exporting is not uploading.** The auto-stamp-on-export was reverted on the strength of "these three carry export stamps and are not on the site". They are on the site. **There is no known case of a lorebook being exported and not uploaded.** The revert still stands, but on Ine's actual answer rather than on invented evidence: she chose fully manual, because a lorebook goes up with its companion and the status change happens while she is already posting. `site_last_synced_at` still means *exported* — the two coinciding is a property of her workflow, not a guarantee.
+2. **That `status!=='draft'` beats `posted` for the Lorekeeper Checklist gate.** The argument was that three `ready` lorebooks would otherwise be checked by nothing. Those three were posted, and **`ready` is not a state she uses for lorebooks at all** — her own reasoning being that an unpublished lorebook would have no job, since Lorekeeper is already where the lore lives. The two gates cover the same 29 lorebooks. `status!=='draft'` was kept for having no hole if `ready` ever appears, which is a much thinner reason than the one written down.
+
+**The lesson is not "ask more questions".** It is that `ready` is both a status value and an ordinary English word, and I took the reading that let me act. **Four times in one session a field's meaning was guessed and four times it was wrong** — `access_level`, `ready`, the export stamp, and now `ready` again. The first three were corrected within hours; this one survived into two documents as the justification for two separate decisions, because once something is written down it stops being re-examined.
+
+Four lorebooks go back to `posted` in the UI: The Sanctuary, Chat Prompt Lorebook, School of magic, and Yoshimori & Yoshihito Setting, which went up with Yoshihito. Ine does that herself — four dropdowns against a scripted rewrite of a 4 MB file is exactly the trade the day's other rule exists to prevent.
