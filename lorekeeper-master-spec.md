@@ -1693,7 +1693,9 @@ Confirmed working end to end, not merely read in the code. Kept here rather than
 
 **Posting through the dashboard banner** (9 October 2026) — a scheduled character posted from the banner and went public. This was the last piece of Stage 0 that needed a real cycle rather than more code.
 
-**Still unconfirmed:** that a cycle skip clears itself after the next post. One item, in the roadmap.
+**A cycle skip clears itself after the next post** (29 November 2026) — confirmed by Ine against a real posting cycle, which is the only way it could be: `cycle_skipped` is back to empty. **This closes Stage 0.** The bug it was guarding against was session 35f's, where every Skip was permanent because nothing ever cleared the flag, *and* `advanceCycleHeadInDraft` stepped `headIdx + 1` without regard for skips — so the skip broke the mechanism meant to move past it and three worlds accumulated.
+
+Checked alongside it, and all consistent: `cycle_skipped` empty, head on Dom/Sub Verse with Gardenverse next due, and **an out-of-order post the same day correctly did not move the head** — Yoshihito is a Standalone, Standalones is not the due world, and the head stayed put. That last one is the documented behaviour from 35f getting its first real-world exercise rather than a simulated one.
 
 **Backup runs unattended** (9 October 2026) — `Lorekeeper.exe --backup` completes with no window, through the same `runBackup` the button uses. Both scheduled tasks confirmed with `LastTaskResult: 0`.
 

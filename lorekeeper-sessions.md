@@ -661,3 +661,11 @@ A checkbox stored as `false` reads as unset, so a template cannot force a flag o
 Verified against the live data: `tplFieldSet` across nine value shapes, `autoTemplateId` for a templated world, no world and a standalone, `templateChanges` against three real character-and-template pairs asserting it never touches an unset field, idempotence (applying twice is a no-op), and the panel rendered for **all 80 characters** without throwing, plus the already-matching, no-templates-at-all and single-global edge cases.
 
 Still open and deliberately not built: **scenarios in the template model.** `starting_scenarios` is not in `TEMPLATE_FIELDS` and templates cannot hold them at all, so that is an addition to the data model rather than another field copy. Ine said she would rarely use it. On the roadmap.
+
+### Stage 0 closed — the cycle skip clears itself
+
+Ine tested it against a real posting cycle, which was always the only way: skip a world, post, confirm the flag clears. `cycle_skipped` is back to empty.
+
+This was the last item in Stage 0 and had been open since session 35f, where the bug was found by reading `cycle_skipped` out of the backup repo's pretty JSON and discovering three worlds permanently skipped. Two faults compounding: nothing ever cleared the flag, and `advanceCycleHeadInDraft` computed the next due world as `headIdx + 1` with no regard for skips — so skipping a world broke the very mechanism meant to step past it, which is why it accumulated instead of self-correcting. Fixed then, verified by simulation across seven scenarios, and unverifiable in the real world until a cycle actually ran.
+
+**A second thing got its first real exercise in the same check, unprompted.** Yoshihito was posted the same day and he is a Standalone; Standalones was not the due world, and the head correctly stayed on Dom/Sub Verse with Gardenverse still next. Out-of-order posts being ignored is documented behaviour from 35f that had only ever been simulated. Worth recording that it held, because *simulated and observed* are different claims and this file has been wrong about the difference before.
