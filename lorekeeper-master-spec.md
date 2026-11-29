@@ -296,6 +296,12 @@ The pattern is structural, not carelessness: **the export builders are denylists
 - `id`, `name`, `world_id` (null = global)
 - `fields` — any subset of: `display_name_format`, `short_description`, `full_description`, `card`, `formatting_instructions`, `advanced_prompt`, `access_level`, `sus`, `very_sus`, `temperature_offset_percentage`, `locked_starting_message`, `open_definition`, `tags[]`, `fandom_tags[]`
 
+### Scenarios are not a template field, and will not be (session 50)
+
+`starting_scenarios` is deliberately absent from `TEMPLATE_FIELDS`. Specified, then declined before any code: **a scenario cannot be reused.** It is the one part of a companion that has to be specific to that companion, so a template field for it would be scaffolding for the thing that must not be scaffolded. Templates hold the reusable shape — card structure, formatting instructions, the standing flags — and the intro is written fresh every time.
+
+Do not add it. If it is ever reconsidered, the open question recorded at the time was whether applying would replace or append, and the answer to that only matters if the premise changes.
+
 ### Applying a template to a character that already exists (session 50)
 
 Character templates only ever ran at creation, from the New Character modal. Forget to pick one and there was no way back — unlike lorebook templates, which have had a Re-apply button all along. `ApplyTemplatePanel` on the character **Settings** tab closes that, and a preselect in the New Character modal stops it happening in the first place.
@@ -1052,7 +1058,9 @@ A fifth right-panel tab beside Notes, Tools, Assistant and Map. **Three fixed li
 - Characters: posted with no `posted_dates`
 - Lorebooks: no `image_id`, no local image, no tags, definition protection open
 - Collections: no `image.id`, no local image, no tags, no description
-- Only flags public or previously-public items — **`isPublished = access_level==='public' || has_been_public`, which is the same wrong test the Site Checklist had before session 50 and has not been changed yet.** It is on the roadmap. The open question is which gate is right here: `posted` matches the Site Checklist but stops checking a `ready` lorebook for a missing image at exactly the moment that matters, so `status!=='draft'` may be the better answer for a quality panel. Deliberately left alone rather than changed by analogy.
+- **Lorebooks: everything except drafts** — `status!=='draft'`, settled session 50. Gated on `access_level==='public' || has_been_public` until then, the same wrong test the Site Checklist had: `access_level` is Saucepan visibility, not publication, so a companion-attached lorebook that is deliberately private was never quality-checked at all, and `has_been_public` is dead. Coverage went from 18 lorebooks to 29, with **zero newly flagged** — the point was not to lie later, not to surface anything today.
+  - **`posted` was the obvious answer and it was wrong**, which is why this was not changed by analogy with the Site Checklist. It leaves a hole: a `ready` lorebook is not a draft, so `LorebookDraftsPanel` skips it, and it is not posted, so a `posted` gate skips it too — three of Ine's would have been checked by nothing. `status!=='draft'` puts **every lorebook in exactly one panel**: drafts in the Drafts panel with their own gap chips, everything else here.
+- **Collections keep `access_level==='public' || has_been_public`**, because they have no `status` field at all. Whatever is decided for lorebooks cannot apply to them until one is added.
 
 ### Upcoming Panel + Release Cycle
 - Next scheduled characters; configurable world posting order; drag to reorder

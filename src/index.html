@@ -8686,10 +8686,18 @@ function DashboardPage({calCells,calYear,calMonth,today,selDay,setSelDay,charsOn
               const world=data.worlds.find(w=>w.id===c.world_id);
               items.push({key:'c-date-'+c.id,thumb:c.image,thumbIcon:'ti-user',name:c.display_name||c.name,sub:world?.name||'—',issues:['missing posted date'],onClick:()=>setSelectedChar(c,'schedule')});
             });
-            // Lorebooks: only flag if public or has been public
+            // Lorebooks: everything except drafts, which LorebookDraftsPanel already covers
+            // with its own gap chips. Gated on access_level==='public'||has_been_public until
+            // session 50, which was the same wrong test the Site Checklist had: access_level is
+            // Saucepan VISIBILITY, not publication, so a companion-attached lorebook that is
+            // deliberately private was never quality-checked at all. has_been_public is dead.
+            //
+            // status!=='draft' rather than status==='posted' on purpose. 'posted' would leave a
+            // hole: a 'ready' lorebook is not a draft, so the Drafts panel skips it, and not
+            // posted, so this would skip it too — three of Ine's would be checked by nothing.
+            // This way every lorebook sits in exactly one panel: drafts there, the rest here.
             data.lorebooks.forEach(l=>{
-              const isPublished=l.access_level==='public'||l.has_been_public;
-              if(!isPublished) return;
+              if((l.status||'draft')==='draft') return;
               const world=data.worlds.find(w=>w.id===l.world_id);
               const issues=[];
               if(!l.image_id) issues.push('no image ID (upload to site first)');
