@@ -6568,6 +6568,7 @@ function ToolsPanel({data, currentChar}) {
     {id:'img-prompt',icon:'ti-sparkles',label:'Img Prompt'},
     {id:'uuid',icon:'ti-id',label:'Img UUID'},
     {id:'roll',icon:'ti-dice-5',label:'Roll'},
+    {id:'age',icon:'ti-hourglass',label:'Age'},
     {id:'imgcolor',icon:'ti-color-picker',label:'Pick from image'},
     {id:'palette',icon:'ti-color-swatch',label:'Palette'},
   ];
@@ -6674,6 +6675,7 @@ function ToolsPanel({data, currentChar}) {
       {tool==='img-prompt'&&<ImagePromptTool currentChar={currentChar} data={data}/>}
       {tool==='uuid'&&<UuidExtractTool/>}
       {tool==='roll'&&<RollTool/>}
+      {tool==='age'&&<AgeTool/>}
       {tool==='imgcolor'&&<ImageColourTool/>}
       {tool==='palette'&&<PaletteTool/>}
 
@@ -13925,6 +13927,101 @@ function Modal({modal,setModal,data,update,setData,assignLore,assignChar,assignC
 // descriptions, so blanking unset fields would erase exactly what this exists to fill.
 // What it does replace, it replaces whole, and the panel names every field first
 // rather than warning in the abstract.
+
+// ── Age / year calculator ──────────────────────────────────────────────────
+// A calculator, not a reader of app data, which is what settles it into Tools.
+// Earlier notes argued a Tools entry was the wrong home because "the tools roll
+// things out of nothing and this reads real data" — that assumed it would derive
+// an age from a stored birth date. Ine does not store one: she records an age in
+// the card text, so there is nothing to read and no field to add. She types both
+// numbers.
+//
+// It is NOT character-specific on purpose. Ine's note: she may use it for events
+// on a timeline, so a year before the reference point says "not happened yet"
+// rather than "not born yet", and the output is a bare number that reads as
+// either an age or years-elapsed depending on what she put in.
+//
+// Whole years only. Her ages are whole numbers and a world ordered by "Year Two"
+// or "Game 12" has no months to be precise about.
+
+function AgeTool() {
+  const [age, setAge] = useState('');
+  const [refYear, setRefYear] = useState('');
+  const [targets, setTargets] = useState('');
+
+  const ageN = parseInt(age, 10);
+  const refN = parseInt(refYear, 10);
+  const haveBase = Number.isFinite(ageN) && Number.isFinite(refN);
+  const birth = haveBase ? refN - ageN : null;
+
+  const rows = !haveBase ? [] : targets.split(/[\n,]/).map(t => t.trim()).filter(Boolean).map(raw => {
+    const n = parseInt(raw, 10);
+    if (!Number.isFinite(n)) return {raw: raw, text: 'not a year', dim: true};
+    const a = n - birth;
+    if (a < 0) return {raw: raw, text: 'not happened yet — ' + (-a) + (-a === 1 ? ' year' : ' years') + ' before', dim: true};
+    return {raw: raw, text: String(a), dim: false};
+  });
+
+  const copyAll = () => {
+    const txt = rows.filter(r => !r.dim).map(r => r.raw + ' → ' + r.text).join('\n');
+    if (txt) navigator.clipboard.writeText(txt);
+  };
+
+  const boxStyle = {background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:'var(--r)',padding:12};
+  const labelStyle = {fontSize:11,fontWeight:600,color:'var(--text3)',textTransform:'uppercase',letterSpacing:'0.05em',marginBottom:10,display:'block'};
+  const fieldLabel = {fontSize:11,color:'var(--text3)',marginBottom:4,display:'block'};
+  const inStyle = {width:'100%',background:'var(--bg2)',border:'1px solid var(--border)',color:'var(--text)',padding:'7px 9px',borderRadius:'var(--r)',fontSize:13,outline:'none',fontFamily:'inherit'};
+  const pairStyle = {display:'flex',gap:8};
+  const bornStyle = {marginTop:12,padding:'12px',background:'var(--bg2)',border:'1px solid var(--accent2)',borderRadius:'var(--r)',textAlign:'center',fontSize:15,fontWeight:600,color:'var(--accent)'};
+  const bornIdleStyle = {marginTop:12,padding:'12px',background:'var(--bg2)',border:'1px solid var(--border)',borderRadius:'var(--r)',textAlign:'center',fontSize:12,color:'var(--text3)'};
+  const taStyle = {width:'100%',minHeight:64,background:'var(--bg2)',border:'1px solid var(--border)',color:'var(--text)',padding:'8px 10px',borderRadius:'var(--r)',fontSize:13,outline:'none',resize:'vertical',fontFamily:'inherit'};
+  const hintStyle = {fontSize:11,color:'var(--text3)',marginTop:6};
+  const rowStyle = {display:'flex',justifyContent:'space-between',gap:8,padding:'5px 0',borderBottom:'1px solid var(--border)',fontSize:13};
+  const yrStyle = {color:'var(--text2)'};
+  const valStyle = {color:'var(--text)',fontWeight:600};
+  const dimStyle = {color:'var(--text3)',fontSize:12,textAlign:'right'};
+
+  let bornNode = <div style={bornIdleStyle}>Enter an age and the year it applies to.</div>;
+  if (haveBase) bornNode = <div style={bornStyle}>Year zero: {birth}</div>;
+
+  return (
+    <div style={boxStyle}>
+      <label style={labelStyle}>Age across years</label>
+
+      <div style={pairStyle}>
+        <div style={{flex:1}}>
+          <label style={fieldLabel}>Age</label>
+          <input style={inStyle} value={age} onChange={e => setAge(e.target.value)} placeholder="34"/>
+        </div>
+        <div style={{flex:1}}>
+          <label style={fieldLabel}>in year</label>
+          <input style={inStyle} value={refYear} onChange={e => setRefYear(e.target.value)} placeholder="1865"/>
+        </div>
+      </div>
+
+      {bornNode}
+
+      <div style={{marginTop:14}}>
+        <label style={fieldLabel}>Years to check</label>
+        <textarea style={taStyle} value={targets} onChange={e => setTargets(e.target.value)}
+          placeholder={'1870, 1852, 1825'}/>
+        <div style={hintStyle}>One per line or comma separated. Works backwards and forwards.</div>
+      </div>
+
+      {rows.length > 0 && <div style={{marginTop:12}}>
+        {rows.map((r, i) => (
+          <div style={rowStyle} key={i}>
+            <span style={yrStyle}>{r.raw}</span>
+            <span style={r.dim ? dimStyle : valStyle}>{r.text}</span>
+          </div>
+        ))}
+        <button className="btn" style={{fontSize:11,padding:'2px 8px',marginTop:10}} onClick={copyAll}>
+          <i className="ti ti-copy"></i>Copy
+        </button>
+      </div>}
+    </div>
+  );
+}
 
 function ApplyTemplatePanel({charData, data, updChar}) {
   // charData.world_id is null for a standalone, and a GLOBAL template's world_id is
