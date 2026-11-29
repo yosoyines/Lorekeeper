@@ -722,3 +722,29 @@ It also explains the misreading two entries up. *"Ready and private"* was not In
 One line to fix: the missing `<option>`. The 25 records become valid rather than rendering a select with no matching value, and the four Ine still needs to change are now changeable.
 
 **The general shape, worth keeping: when every consumer of a value handles it and no producer exists, suspect the producer.** The checklists, the badge, the CSS and the filter were all written as though three states existed. Only the one control that creates them disagreed, and nothing cross-checks a `<select>`'s options against the values the rest of the app expects.
+
+### The age tool, and the roadmap recommendation that was built on a false premise
+
+Ine: *"i usually put the age for the char. not date of birth, but when organizing timelines it is complicated to calculate it. So, an idea, and you tell me if it is worth to make something in timeline or just a tool."*
+
+The roadmap had an answer ready, written two sessions earlier, and it was the wrong one. It said a Tools-panel entry was **"the cheap version and probably the wrong one — the tools roll things out of nothing, and this reads real data"**, and recommended **a birth-date field on the character plus an age shown against any timeline event whose `sort` parses as a date**. It then spent three bullets on how hard that would be: the `when`/`sort` split means a world ordered by `Game 12` has no date to compute against, invented calendars would be the next request, and a new character field has to be added to `buildCompanionExport`'s strip list in the same edit or it leaks to Saucepan.
+
+Every one of those problems was real. None of them needed solving, because **the premise under all of them was false: there is no birth date to read.** Ine records an age, in the card text, as prose. A data-driven version would have had to invent the data first — a new field, filled in eighty times, to produce an answer she can get from two typed numbers. The arithmetic across a long timeline is what is hard; the lookup is not hard, it does not exist.
+
+So the thing that read as the cheap shortcut was the honest version, and the thing that read as honest was a schema change in search of a use. **The roadmap's reasoning was sound and its conclusion was wrong, which is the more dangerous combination** — a bad argument gets caught, a good argument from a wrong fact does not. It survived two sessions because nobody checked whether characters had dates on them. The check is one grep.
+
+**The general shape, worth keeping: when a recommendation's hard part is "we would need to add a field for this", ask whether the fact is already recorded somewhere the app does not look.** Here it was in the card text, which is exactly where Ine's facts live and exactly where the app never reads. Same family as the vocabulary bugs in this session: every time a fact was not in the data, the answer was to ask her, not to find a cleverer proxy — and this time the answer was that the proxy should not exist at all.
+
+What was built: **Age + the year it applies to -> year zero, then any list of target years -> elapsed years.** Comma or newline separated, one output row per year, whole years only.
+
+Three things fell out of it reading no app data:
+
+- The `when`/`sort` problem vanished rather than being solved.
+- **Invented calendars are in by accident, not deferred.** Anything integer works; negative years work. `Year 5` is `5`. That closes the roadmap's fourth open question without code.
+- No export risk, because no field was added.
+
+**The wording is Ine's correction and it changed the design.** I had written "not born yet" for a year before year zero. She: *"'not born yet' that would be incorrect, because i might use it for events on a timeline? So 'Not happened yet' would be more accurate."* That is not a copy edit — it says the tool is not character-specific, so the output is a bare number that reads as an age or as years-elapsed depending on what went in, and every string in it had to be re-checked against both readings.
+
+Icon verified the way the spec says to rather than from memory: `npm install --no-save @tabler/icons@2.44.0` and check `icons/hourglass.svg` exists. It does. That install silently removed `@babel/standalone`, so `compile-check.js` failed on the next run with its own install hint — worth knowing, because the failure looks like a missing dependency rather than a side effect of the icon check.
+
+Server-rendered against fixtures before shipping: empty, negative years, no reference year, junk in the target list, and the one-year singular. Block 4 at 44%.

@@ -1273,9 +1273,37 @@ Five sections in total: AI Provider, Appearance, Data, Backup, About.
 | Palette | `ti-color-swatch` | Pulls the dominant colours out of an image, or builds a palette from one colour. See Colour Handling below |
 | Roll | `ti-dice-5` | A general-purpose picker: paste options one per line or comma-separated, Ctrl+Enter to roll. Keeps a recent-results list, and the button is disabled below two options. |
 
-**21 tools**, registered in one `tools` array in `index.html` — icon, id and label in a single place. Add to that array rather than to the render. **Count the array before writing a number here**: this line has already been wrong twice.
+| Age | `ti-hourglass` | Age across years (session 50). Enter an age and the year it applies to; it derives a year zero and reports elapsed years for any list of target years. See **The Age Tool** below |
+
+**22 tools**, registered in one `tools` array in `index.html` — icon, id and label in a single place. Add to that array rather than to the render. **Count the array before writing a number here**: this line has already been wrong twice.
 
 **Icon constraint:** every icon must exist in Tabler Icons 2.44.0 (pinned version). Confirmed NOT in 2.44: `ti-files-diff`, `ti-waves`, `ti-spell-check` — these render blank. The reliable check is to unpack `@tabler/icons@2.44.0` from npm and look in its `icons/` folder, rather than trusting that a plausible name exists.
+
+---
+
+## The Age Tool
+
+**Age + the year it applies to -> year zero. Then any target year -> elapsed years.** Comma or newline separated target list, one row of output per year. Whole years only.
+
+### Why it is a Tools calculator and not Timeline data
+
+The roadmap recommended the opposite, and said so twice: that a Tools-panel entry was "the cheap version and probably the wrong one — the tools roll things out of nothing, and this reads real data", and that the honest version was **a birth-date field on the character plus an age shown against timeline events**. That recommendation rested on a premise that is false.
+
+**Ine does not record birth dates.** She records an age, in the card text, as prose. So there is nothing on the character to read, no event reliably labelled "born", and the birth-date field the roadmap wanted would be a new field she would have to fill in eighty times to get an answer she can already get by typing two numbers. Her own framing: *"I usually put the age for the char. not date of birth, but when organizing timelines it is complicated to calculate it."* The arithmetic is the problem, not the lookup.
+
+So it reads no app data at all. Three consequences, all of them good:
+
+- **The `when` / `sort` problem does not arise.** It was the roadmap's hardest objection — a world ordered by `Game 12` or `Summer, Year Two` has no date for an age to be computed against, so a data-driven version had to degrade honestly or lie. A calculator over two typed integers has nothing to degrade from.
+- **Invented and non-Gregorian calendars are IN, not a future request.** Anything that parses as an integer works, negative years included. `Year 5` of a world is just `5`. This is the answer to the roadmap's fourth open question and it needs no further work.
+- **No export risk.** The roadmap's warning — that a new character field must be added to `buildCompanionExport`'s strip list in the same edit or it leaks to Saucepan, learned from `source_url` and again from `char_id` — does not apply, because no field was added.
+
+### "Not happened yet", not "not born yet"
+
+A target year before year zero reads **"not happened yet — N years before"**. Ine's correction, and the reason matters: *"'not born yet' that would be incorrect, because i might use it for events on a timeline?"* The tool is not character-specific. The same arithmetic answers "how old is he in 1870" and "how long after the war is 1870", so every string in it has to read as either, and the result is a bare number rather than "39 years old".
+
+### Whole years only
+
+Her ages are whole numbers and a world ordered by `Year Two` has no months to be precise about. No month or day inputs, no partial-year rounding to get wrong.
 
 ---
 
