@@ -366,7 +366,6 @@
   .at-to { color: var(--text); }
   .at-warn { background: var(--bg3); border: 1px solid var(--amber); border-radius: var(--r); padding: 10px 12px; font-size: 12px; color: var(--text2); line-height: 1.6; }
   .at-done { background: var(--bg3); border: 1px solid var(--border); border-radius: var(--r); padding: 8px 12px; font-size: 12px; color: var(--text2); display: flex; align-items: center; gap: 10px; }
-  .todo-tab-badge { font-size: 10px; background: var(--accent); color: var(--bg); border-radius: 8px; padding: 0 5px; line-height: 15px; min-width: 16px; }
   .ctx-menu { position: fixed; background: var(--bg2); border: 1px solid var(--border2); border-radius: var(--r); padding: 4px; z-index: 500; min-width: 160px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
   .ctx-item { padding: 7px 12px; font-size: 13px; color: var(--text2); cursor: pointer; border-radius: 4px; display: flex; align-items: center; gap: 8px; }
   .ctx-item:hover { background: var(--bg3); color: var(--text); }
@@ -8129,12 +8128,11 @@ function RightPanel({tab,setTab,data,update,currentWorld,currentChar,currentPage
     : `Notes for ${(noteWorld&&noteWorld.name)||'this world'}…\n\nIdeas, plot threads, world details, reminders.`;
   const noteHasText = (w) => !!String((w?w.notes:data.notes)||'').trim();
 
-  // Open items across the three To Do lists, so the tab says there is something pending
-  // without having to open it. Only the world currently in view counts — the badge
-  // answers "is there anything for me right now", not "how much is outstanding overall".
-  const todoWorld = currentWorld ? data.worlds.find(w=>w.id===currentWorld.id) : null;
-  const todoOpen = [data.todo_global, data.todo_ideas, todoWorld&&todoWorld.todo]
-    .reduce((n,list)=>n+(list||[]).filter(t=>!t.done).length, 0);
+  // No open-item count on the To Do tab, deliberately. One was added in session 50 and
+  // removed the same session: a number sitting permanently in the chrome reads as a
+  // demand rather than information, and a to-do list that nags is one you stop opening.
+  // The per-section counts inside the panel are enough — they are seen when the panel
+  // is open, which is when a count is actually wanted. Do not re-add it.
 
   return (
     <div className="right-panel" style={{width:tab==="map"?"640px":"320px",minWidth:tab==="map"?"640px":"320px"}}>
@@ -8143,7 +8141,7 @@ function RightPanel({tab,setTab,data,update,currentWorld,currentChar,currentPage
           <i className="ti ti-notebook"></i>{currentWorld?`${currentWorld.emoji||''}Notes`:'Notes'}
         </div>
         <div className={`right-panel-tab ${tab==='todo'?'active':''}`} onClick={()=>setTab('todo')}>
-          <i className="ti ti-checkbox"></i>To Do{todoOpen>0&&<span className="todo-tab-badge">{todoOpen}</span>}
+          <i className="ti ti-checkbox"></i>To Do
         </div>
         <div className={`right-panel-tab ${tab==='tools'?'active':''}`} onClick={()=>setTab('tools')}>
           <i className="ti ti-tool"></i>Tools
