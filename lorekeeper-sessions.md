@@ -669,3 +669,17 @@ Ine tested it against a real posting cycle, which was always the only way: skip 
 This was the last item in Stage 0 and had been open since session 35f, where the bug was found by reading `cycle_skipped` out of the backup repo's pretty JSON and discovering three worlds permanently skipped. Two faults compounding: nothing ever cleared the flag, and `advanceCycleHeadInDraft` computed the next due world as `headIdx + 1` with no regard for skips — so skipping a world broke the very mechanism meant to step past it, which is why it accumulated instead of self-correcting. Fixed then, verified by simulation across seven scenarios, and unverifiable in the real world until a cycle actually ran.
 
 **A second thing got its first real exercise in the same check, unprompted.** Yoshihito was posted the same day and he is a Standalone; Standalones was not the due world, and the head correctly stayed on Dom/Sub Verse with Gardenverse still next. Out-of-order posts being ignored is documented behaviour from 35f that had only ever been simulated. Worth recording that it held, because *simulated and observed* are different claims and this file has been wrong about the difference before.
+
+### The In Progress panel splits by status now, not by gap count
+
+Ine: *"why is Rhett appearing ready to publish when he's clearly a draft."* He was badged `draft` and sitting under **Ready to schedule**, which is a row contradicting its own heading.
+
+Working as designed, and the design was the problem. The panel split on `progressMissing(c).length`, so anything complete went under Ready to schedule whatever its status said. Rhett passes all fourteen checks and is marked Draft.
+
+**The numbers settled it.** The split existed to catch the reverse case — marked `ready`, fields missing, should not look ready. Of 27 unposted characters: **0 ready-with-gaps, 1 draft-but-complete.** The case it was built for does not happen, because the status dropdown already warns through the `incomplete-status` modal when you set ready while incomplete. So the guard was duplicating a guard, and its only live effect was the one confusing row. **A protection with no cases and one false positive is not a protection.**
+
+Changed to `status === 'ready'`. Her reasoning, which is better than the gap-based version: *if I don't mark something ready, it ain't ready.* The status is her statement of intent and the gap count is the app's opinion — when they disagree, the intent decides where it files and the opinion stays on the row as chips. Rhett now sits at the top of Drafts with a green `✓ ready to post`, which says "finished, just not marked".
+
+Verified by extracting the real `CHAR_CHECKS` and `progressMissing` out of the shipped file and running both splits over the live data: **exactly one character moves, and nothing moves the other way.** Worth noting the first run of that check disagreed with her screenshot by one, because the staged data was twenty-five minutes old and she had been working; re-staging matched exactly. The hand-rolled copy of the checks I wrote first also disagreed with the real one — **extracting the shipped function rather than reimplementing it is the rule here for a reason.**
+
+The Help entry claimed the split was "by what is _missing_, not by the status you set". Updated in the same edit, because Help outliving the feature it describes is this project's most repeated documentation failure.

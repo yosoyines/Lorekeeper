@@ -740,7 +740,7 @@ const HELP_SECTIONS = [
    },
    {
     "t": "p",
-    "x": "**Drafts** and **Ready to schedule** — Everything not yet posted, in two groups. The split is by what is _missing_, not by the status you set: anything with a gap shows under Drafts with amber chips naming the gaps (example dialogue, tags 3/5, voice, intros), and anything complete shows under Ready to schedule with a green ✓ ready to post. So a character you marked ready still appears under Drafts if a field is empty — that is deliberate, and it is the same check that warns you when setting the status."
+    "x": "**Drafts** and **Ready to schedule** — Everything not yet posted, in two groups, split by the status you set: anything not marked Ready shows under Drafts with amber chips naming whatever is still missing (example dialogue, tags 3/5, voice, intros), and anything complete shows under Ready to schedule with a green ✓ ready to post. So a character you marked ready still appears under Drafts if a field is empty — that is deliberate, and it is the same check that warns you when setting the status."
    },
    {
     "t": "p",
@@ -8309,10 +8309,9 @@ function InProgressPanel({data, setSelectedChar}) {
   const [showAll, setShowAll] = useState(false);
   // Drafts before ready ones: the panel is a to-finish list, not a to-schedule list.
   // Within drafts, fewest gaps first, so the nearly-done work surfaces above the
-  // barely-started. Ready-but-unposted characters sort last and are what "Show all"
-  // is for. Previously unsorted, so the order was just the underlying array order
-  // (creation/import), and the collapsed top-5 showed the five oldest rather than
-  // the five most actionable.
+  // barely-started. Previously unsorted, so the order was just the underlying array
+  // order (creation/import), and the collapsed top-5 showed the five oldest rather
+  // than the five most actionable.
   const scored = data.characters
     .filter(c => c.status !== 'posted')
     .map(c => ({c, gaps: progressMissing(c).length}));
@@ -8320,10 +8319,26 @@ function InProgressPanel({data, setSelectedChar}) {
 
   // Two separate groups rather than one sorted list: drafts are work to finish,
   // ready ones are work to schedule. Different jobs, so they get different headings.
-  // Drafts sort by fewest gaps first, so nearly-done work surfaces above barely-started.
+  //
+  // THE SPLIT IS BY STATUS, not by gap count (changed session 50). It used to be gaps:
+  // anything complete went under Ready to schedule whatever its status said. The reason
+  // given was the reverse case — a character marked ready with fields missing should not
+  // look ready — but that case does not occur, because the status dropdown already warns
+  // when you set ready while incomplete. Measured at the time: of 27 unposted characters,
+  // 0 were ready-with-gaps and 1 was draft-but-complete. So the gap split was guarding
+  // something already guarded, and its only live effect was filing a character Ine had
+  // deliberately marked draft under a heading that said it was ready to schedule.
+  //
+  // In her words: if she has not marked something ready, it is not ready. The status is
+  // her statement of intent; the gap count is the app's opinion. When they disagree the
+  // intent decides the group, and the opinion still shows as the chips on the row — so a
+  // complete draft sits under Drafts carrying a green "ready to post", which reads as
+  // "this is finished, you just have not marked it".
+  //
+  // Drafts still sort by fewest gaps first, so nearly-done work surfaces above barely-started.
   const byName = (a, b) => (a.c.name || '').localeCompare(b.c.name || '');
-  const drafts = scored.filter(x => x.gaps > 0).sort((a, b) => a.gaps - b.gaps || byName(a, b)).map(x => x.c);
-  const ready  = scored.filter(x => x.gaps === 0).sort(byName).map(x => x.c);
+  const drafts = scored.filter(x => x.c.status !== 'ready').sort((a, b) => a.gaps - b.gaps || byName(a, b)).map(x => x.c);
+  const ready  = scored.filter(x => x.c.status === 'ready').sort(byName).map(x => x.c);
 
   // "Show all" only gates the drafts list — the ready pool is the shorter one and is
   // what you scan when scheduling, so hiding it behind a toggle just adds a click.
