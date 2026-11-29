@@ -233,7 +233,7 @@ So it cannot be round-tripped, only mirrored locally, and Ine has chosen to keep
 - `access_level` — `'private'` | `'public'`
 - `collaboration_type`, `has_been_public`, `posted_at`, `updated_at`, `hide_on_owner_profile`, `site_last_synced_at`
 - `author_id`, `image_crop_zoom`, `image_crop_x`, `image_crop_y`, `table_of_contents_level` — all five added to the import paths in session 49; see below
-- **App-only:** `lorebook_filename`, `status` (`'draft'` | `'ready'` — added session 18, purely organizational, never sent to the site)
+- **App-only:** `lorebook_filename`, `status` (`'draft'` | `'ready'` | `'posted'` — added session 18, purely organizational, never sent to the site). **`posted` was unreachable until session 50**: the Lore Settings dropdown offered only Draft and Ready, so no lorebook had ever held it, while the status badge, the `.status-posted` CSS, `LorebookDraftsPanel` and both checklists all handled it. Characters have had three states since session 18; lorebooks were stuck at two purely by omission in one `<select>`. **This is why the Site Checklist could gate on a value that did not exist** — see Site Checklist.
 - **Kept in export (required by Saucepan):** `selected_chapter_index` — was incorrectly stripped in sessions 21–22, corrected in 22b. Until session 49 no import path read it and the export hardcoded `0`, so the open chapter reset on every round-trip. Now read on import, with the site's camelCase `selectedChapterIndex` as a fallback.
 
 #### Lorebook images are inline markdown (session 49)

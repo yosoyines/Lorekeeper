@@ -9404,9 +9404,15 @@ function LoreSettingsTab({lore, updLore, data, onBack, update, setModal}) {
       <div className="field-row">
         <div className="field-block">
           <label>Status <span style={{color:'var(--text3)',fontWeight:'normal',textTransform:'none',letterSpacing:0,fontSize:11}}>— Lorekeeper-only, not sent to the site</span></label>
+          {/* Posted was missing here until session 50, and its absence is why no lorebook
+              had ever reached that status: the dropdown could not express it. The badge
+              above, the .status-posted CSS, LorebookDraftsPanel and both checklists all
+              handled it already — only the select did not offer it. Characters have had
+              all three since session 18; lorebooks were stuck at two by omission. */}
           <select value={lore.status||'draft'} onChange={e=>updLore(l=>{l.status=e.target.value;})}>
             <option value="draft">Draft</option>
             <option value="ready">Ready</option>
+            <option value="posted">Posted</option>
           </select>
         </div>
         <div className="field-block">

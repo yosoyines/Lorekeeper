@@ -708,3 +708,17 @@ Earlier the same day I had asked whether those three were live and been told **"
 **The lesson is not "ask more questions".** It is that `ready` is both a status value and an ordinary English word, and I took the reading that let me act. **Four times in one session a field's meaning was guessed and four times it was wrong** — `access_level`, `ready`, the export stamp, and now `ready` again. The first three were corrected within hours; this one survived into two documents as the justification for two separate decisions, because once something is written down it stops being re-examined.
 
 Four lorebooks go back to `posted` in the UI: The Sanctuary, Chat Prompt Lorebook, School of magic, and Yoshimori & Yoshihito Setting, which went up with Yoshihito. Ine does that herself — four dropdowns against a scripted rewrite of a 4 MB file is exactly the trade the day's other rule exists to prevent.
+
+### Why no lorebook had ever been `posted`: the dropdown did not offer it
+
+Ine, sending a screenshot of the Arcana lorebook: *"I mean this is fine really, don't know which dropdowns you refer to."* The Lore Settings status select showed **Draft** and **Ready**, and nothing else.
+
+**That is the root cause of the entire Site Checklist thread.** Characters have had draft / ready / posted since session 18. Lorebooks were stuck at two states — not by design, but because one `<select>` was never given the third option. Everything else in the app already handled it: the status badge renders `{lore.status}` through a generic `"status-"+status` class, `.status-posted` exists in the CSS, `LorebookDraftsPanel` filters on `==='draft'` so posted falls out correctly, and both checklists read it.
+
+So the morning's fix — gate the Site Checklist on `status==='posted'` — **was gating on a value the UI could not produce.** It worked only because the data pass wrote it into 25 records directly, and it would have silently reopened the original bug for every lorebook created afterwards: a new one could reach Ready and never Posted, so the checklist would never see it again. The same bug, in a new place, introduced by its own fix.
+
+It also explains the misreading two entries up. *"Ready and private"* was not Ine choosing `ready` over `posted`; **Ready was the only non-draft state her interface had.** Of course it meant "finished and on the site" — there was nothing else it could mean. I spent the afternoon treating a vocabulary limit as a statement of intent.
+
+One line to fix: the missing `<option>`. The 25 records become valid rather than rendering a select with no matching value, and the four Ine still needs to change are now changeable.
+
+**The general shape, worth keeping: when every consumer of a value handles it and no producer exists, suspect the producer.** The checklists, the badge, the CSS and the filter were all written as though three states existed. Only the one control that creates them disagreed, and nothing cross-checks a `<select>`'s options against the values the rest of the app expects.
