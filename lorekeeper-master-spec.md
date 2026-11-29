@@ -868,6 +868,10 @@ A **fourth** pair, `buildSillyTavernV2` / `buildSillyTavernV3`, lives beside the
 
 **Do not inline a strip list anywhere else.** If Saucepan changes a field, change it in the builder and nowhere else.
 
+**Adding an app-only field to a character, lorebook or collection means adding it to that builder's strip list in the same edit, or it leaks to Saucepan.** Learned from `source_url` in session 45 and again from `char_id` in session 49. The import paths need nothing — both preserve unnamed fields on their own — so the export side is the only one that has to be remembered, which is exactly why it is the one that gets missed.
+
+**A top-level strip does not reach inside `content[]` or `starting_scenarios[]`.** `char_id` was leaking out of lorebook chapters for two sessions while the top-level destructure looked complete. A field that lives on a nested object has to be stripped on that object. (Moved here from the roadmap, where it sat under the age tool; the age tool shipped without adding a field, but the rule is general.)
+
 ### Why this exists
 The shapes were previously rebuilt inline at every call site: character in 4 places, lorebook in 4, collection in 4. Each carried its own hand-maintained field list, and they drifted — three times (sessions 18, 31, 35b), each "fixed by matching" one copy to another, each time leaving copies unfixed. By session 35b the damage was:
 
