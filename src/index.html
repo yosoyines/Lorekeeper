@@ -2254,8 +2254,16 @@ const CHAR_CHECKS = [
   // well-formed saucepan.ai/companion/<uuid> or it is not, and that is the whole fact.
   // Her click still works on top of it — done on a MISSING link means "this one is never
   // going to have one", which is a real answer for a companion she will not post.
+  //
+  // Owed from `ready` onwards, not from `posted`. Ine's words: "if I mark it ready, it is
+  // because I have already exported it to SP, so it does have a link. It's just ready to
+  // schedule." Her data agrees — all ten ready companions carry one, and all sixteen
+  // drafts carry none. So `ready` is the point the link exists, and only `draft` is exempt.
+  // That makes the draft -> ready gate warn about a missing link, which is correct rather
+  // than obstructive: the modal offers "set ready anyway", and by her account the link is
+  // in hand by then regardless.
   ["saucepan link",  c => !!String(c.source_url||"").trim(),
-                     c => c.status !== 'posted' || isSaucepanLink(c.source_url)]
+                     c => c.status === 'draft' || isSaucepanLink(c.source_url)]
 ];
 
 // ── UUIDs pasted from the site ───────────────────────────────────────────────

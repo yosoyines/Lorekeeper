@@ -1372,12 +1372,26 @@ placeholder text and no machine can tell the difference. A link cannot be placeh
 is the whole fact. `pillDone(p)` is the single predicate every count, filter and gate reads,
 so a second auto check later needs no second sweep.
 
-The link is **owed only once the companion is posted**. Requiring one to leave `draft` would
-deadlock the draft → ready gate, because `ready` means finished and *not yet* uploaded, and
-the link does not exist until the upload happens. So the test is
-`status !== 'posted' || isSaucepanLink(source_url)`: nothing owed before posting, grey the
-moment it is posted without one, amber if the link is present but malformed. Her click still
-wins on top — `done` on a missing link means "this one is never going to have one".
+The link is **owed from `ready` onwards. Only `draft` is exempt.** Ine, session 52: *"if I
+mark it ready, it is because I have already exported it to SP, so it does have a link. It's
+just ready to schedule."* Her data agrees — **all ten `ready` companions carry a link and all
+sixteen drafts carry none** — so `ready` is the point at which the link exists, and the
+spec's older gloss of `ready` as "finished but not uploaded" is too strong: the upload has
+happened, the scheduling has not.
+
+So the test is `status === 'draft' || isSaucepanLink(source_url)`: nothing owed on a draft,
+grey the moment it reaches `ready` or `posted` without one, amber if the link is present but
+malformed. Her click still wins on top — `done` on a missing link means "this one is never
+going to have one".
+
+This does mean the draft → ready gate warns when the link is missing, which is correct
+rather than obstructive: the incomplete-status modal is a warning with a **Set ready anyway**
+button, not a block, and by her account the link is in hand by that point regardless.
+
+**A first pass had this as `status !== 'posted'`**, built on the stricter reading of `ready`.
+It was wrong about her workflow but right about the hazard it was avoiding, which is worth
+keeping in view: had the link been owed from `draft`, the gate would have deadlocked
+outright, since a draft cannot acquire a link without first leaving draft.
 
 Measured when it shipped: 58 of 80 companions had a link, 6 posted ones did not, and exactly
 one companion (Althaem) went from complete to incomplete on the strength of the new pill.

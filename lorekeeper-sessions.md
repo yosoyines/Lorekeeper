@@ -853,7 +853,11 @@ Her ask: a posted companion with no link should read as incomplete. Straightforw
 
 `charIsComplete` is the **draft → ready** gate, and `ready` means finished and *not yet uploaded*. A Saucepan link does not exist until the upload happens. Adding the link to the gate would have meant no draft could ever be marked ready again: she would need a link to reach `ready`, and `ready` is the state before the posting that produces the link. **The tests caught it, not the reasoning** — the assertion was "a linkless draft can still reach ready", written because the gate was on the list of things the pill touched, and it failed.
 
-Fixed by making the link **owed only once posted**: `status !== 'posted' || isSaucepanLink(source_url)`. Nothing owed before posting, grey the moment it is posted without one, amber if present but malformed.
+Fixed by making the link owed once *posted* — and that fix was itself half wrong, corrected by Ine within the hour: *"if I mark it ready, it is because I have already exported it to SP, so it does have a link. It's just ready to schedule."* Her data had been saying so all along — **all ten `ready` companions carry a link, all sixteen drafts carry none** — and the query that would have shown it was one line, run in the same session for a different purpose.
+
+So the spec's gloss of `ready` as "finished but not uploaded" was too strong: the upload has happened, the scheduling has not. **Only `draft` is exempt**, and the draft → ready gate now warns on a missing link, which is correct rather than obstructive — the modal is a warning with a *Set ready anyway* button, and by her account the link is in hand by then.
+
+**Worth sitting with**, because it is a near-miss of a familiar kind: the deadlock reasoning was sound, the hazard was real, and the premise under it — what `ready` means to her — came from the spec rather than from her or from the data. The spec was written by Claude in an earlier session. **A fact that originated as an inference does not become evidence by being written down.**
 
 This is also the first **auto-green** check — green without her click — and the exception needed a stated reason rather than a convenience. Green is her click everywhere else because a template can fill a prose field with placeholder text and no machine can tell. A link cannot be placeholder-filled: it either parses as `https://saucepan.ai/companion/<uuid>` or it does not, and that is the whole fact. One predicate, `pillDone`, now backs every count, filter and gate, so a second auto check will not need a second sweep.
 
