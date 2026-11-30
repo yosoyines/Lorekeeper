@@ -1327,6 +1327,38 @@ All four gates were run against the real data file before and after, as sets: **
 
 ---
 
+## Starting Scenarios — two ids and a sentinel
+
+### `id` is Saucepan's. `lk_id` is Lorekeeper's.
+
+**`id`** is assigned by the site. 71 of Ine's intros carry one; the ones she added in Lorekeeper do not, and 34 characters hold a mix of both. **It is exported deliberately** — sending it back is how an edited intro is matched to the existing one instead of duplicated. It rides out through `...rest` and must stay.
+
+**`lk_id`** is Lorekeeper's own per-intro key, added session 51 so per-intro state can survive a reorder — Ine does reorder her intros, so anything keyed on position lands on the wrong one. It is generated at both Add Scenario buttons, backfilled on load, and **stripped from inside each intro object in `buildCompanionExport`**:
+
+```js
+const exportScenarios = (rest.starting_scenarios || []).map(({lk_id, ...sc}) => sc);
+```
+
+The top-level destructuring does not reach inside `starting_scenarios[]`, which is exactly how `char_id` leaked out of lorebook chapters for two sessions before session 49. **Two separate keys rather than one shared one, on purpose:** working out at export time whether a given `id` was Saucepan's or Lorekeeper's would be a guess, and a wrong guess either duplicates an intro on the site or leaks a local field.
+
+The SillyTavern path cannot leak `lk_id` — `first_mes` and `alternate_greetings` take `s.message`, never the object.
+
+Verified by sweeping all 80 characters through the exporter with `lk_id` present (zero leaks, all 71 site ids preserved) and then against a real export of Kai Akana taken from the running app.
+
+### `≠≠≠BLANK_SCENARIO≠≠≠` is Saucepan's sentinel. Export it verbatim.
+
+> **Do not "fix" this.** It appears **once in the entire codebase** — in the button that writes it. Nothing reads it, converts it or strips it, which reads exactly like a value leaking to the site, and that is the wrong conclusion. It was investigated as a suspected leak in session 51 and confirmed by Ine against the site in the same session.
+
+**Saucepan recognises the string and renders that intro as a Blank Scenario**, labelled *"The user sends the first message."* The site's own editor has an **Include Blank Scenario** toggle, so it is a first-class feature there, and the sentinel is the site's convention rather than Lorekeeper's invention.
+
+It is in **58 of Ine's characters, 45 of them posted, and always the last intro** — never the first. That distribution is itself the tell: a leaking value would not sort itself so neatly.
+
+**Consequence for the SillyTavern export:** the sentinel *does* ride into a card as a greeting, because `scen` filters on `s && s.message` and the sentinel is truthy. Harmless so far, and worth knowing before someone reports a greeting full of symbols.
+
+**Also settled by the same test:** Lorekeeper rewrites `updated_at` in ISO-Z form (`2026-11-30T16:39:00.799Z`) while the site's own `posted_at` and `created_at` keep its format (`2026-02-17 13:25:11.152394 +00:00:00`). **Saucepan accepts it** — the restore validated with that field present.
+
+---
+
 ## GitHub Sign-in by Device Flow
 
 **A *Connect GitHub* button beside the paste-a-token field.** Press it, the browser opens at `github.com/login/device`, Lorekeeper shows an eight-character code, and once it is approved the token arrives and is stored. Built session 51.
