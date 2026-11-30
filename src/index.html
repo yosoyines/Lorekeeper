@@ -395,6 +395,14 @@
   .md-preview ul,.md-preview ol { padding-left: 20px; margin: 6px 0 8px; }
   .md-preview li { margin: 2px 0; }
   .md-preview blockquote { border-left: 3px solid var(--accent2); padding: 4px 10px; margin: 8px 0; color: var(--text2); background: var(--bg4); border-radius: 0 var(--r) var(--r) 0; }
+  .pill-strip { display:flex; flex-wrap:wrap; gap:4px; }
+  .fpill { display:inline-flex; align-items:center; gap:4px; font-size:10px; padding:2px 7px; border-radius:4px; cursor:pointer; border:1px solid; line-height:1.6; }
+  .fpill.grey  { background:var(--bg3); border-color:var(--border); color:var(--text3); }
+  .fpill.amber { background:rgba(251,191,36,0.12); border-color:rgba(251,191,36,0.35); color:var(--amber); }
+  .fpill.green { background:rgba(110,231,183,0.12); border-color:rgba(110,231,183,0.35); color:#6ee7b7; }
+  .fpill.sel   { outline:2px solid var(--accent); outline-offset:1px; }
+  .fpill-why   { width:5px; height:5px; border-radius:50%; background:currentColor; flex:none; }
+  .fpill-detail { margin-top:8px; padding:10px; background:var(--bg2); border:1px solid var(--accent2); border-radius:var(--r); }
   .md-bar { display:flex; flex-wrap:wrap; align-items:center; gap:2px; position:relative; margin-bottom:6px; padding:4px 6px; background:var(--bg3); border:1px solid var(--border); border-radius:var(--r); }
   .md-bar-btn { display:inline-flex; align-items:center; justify-content:center; width:28px; height:26px; padding:0; background:transparent; border:1px solid transparent; border-radius:4px; color:var(--text2); cursor:pointer; font-size:15px; line-height:1; }
   .md-bar-btn:hover { background:var(--bg2); color:var(--text); border-color:var(--border); }
@@ -3543,6 +3551,66 @@ function reworkChecks(c) {
 // True when every field is present — the condition for allowing draft -> ready.
 function charIsComplete(c) {
   return CHAR_CHECKS.every(function (f) { return !!f[1](c); });
+}
+
+// ── Field states: grey, amber, green ───────────────────────────────────────────
+// CHAR_CHECKS tests whether a field is non-empty, which is OCCUPANCY, not
+// completeness. Six of its fourteen checks are satisfied by applying a template
+// alone, so a freshly templated character reads as 6/14 complete before a word has
+// been written for it. Ine's own data makes the rest of the case: a character whose
+// display name is "Lalala" passes the display-name check.
+//
+// Doneness is a fact only Ine holds, so it is stored rather than inferred:
+//
+//   grey   field is empty            computed
+//   amber  filled, nobody confirmed  computed, the default
+//   green  c.field_state[key].done   her click, and only hers
+//
+// A rework is green -> amber, the same click backwards, so reworks need no separate
+// mechanism. `why` is the reason an amber is amber and carries most of what used to
+// live in her separate notes file.
+//
+// `done` on an EMPTY field is deliberate and shows green: it means "this one is
+// meant to be empty", which is a real answer for voice or a portrait slot.
+//
+// NOTE: the CHAR_CHECKS label is the storage key. Renaming a label orphans whatever
+// state was stored under the old one. If a label ever has to change, migrate the keys
+// in the same edit — do not rename one casually.
+function charPills(c) {
+  const st = c.field_state || {};
+  const read = (key, filled, label) => {
+    const e = st[key] || {};
+    return {key: key, label: label, filled: !!filled, done: !!e.done, why: e.why || ''};
+  };
+  // Every check except "intros", which becomes one pill per intro below — a single
+  // check testing length > 0 goes green on the first intro and stays there forever.
+  const out = CHAR_CHECKS
+    .filter(function (f) { return f[0] !== 'intros'; })
+    .map(function (f) { return read(f[0], f[1](c), f[0]); });
+  // Keyed by lk_id so a pill follows its intro through a reorder. Falls back to the
+  // index only for an intro that predates the backfill, which should not occur after
+  // one load but costs nothing to tolerate.
+  (c.starting_scenarios || []).forEach(function (sc, i) {
+    const key = 'intro:' + (sc && sc.lk_id ? sc.lk_id : i);
+    const msg = (sc && sc.message || '').trim();
+    out.push(read(key, !!msg, 'intro ' + (i + 1)));
+  });
+  return out;
+}
+
+// grey | amber | green, for styling and for counting.
+function pillState(p) {
+  if (p.done) return 'green';
+  return p.filled ? 'amber' : 'grey';
+}
+
+// What the In Progress panel and the sidebar both count. Green is finished; anything
+// else is outstanding, which is the honest version of the old "missing" count.
+function pillCounts(c) {
+  const ps = charPills(c);
+  const n = {grey: 0, amber: 0, green: 0};
+  ps.forEach(function (p) { n[pillState(p)]++; });
+  return n;
 }
 
 function reworkPostedKey(c) {
@@ -10079,6 +10147,7 @@ function CharDetailPage({char,data,update,initialTab,exportChar,importJSON,setMo
               {charData.image?.id&&<button className="btn" style={{padding:'4px 6px',fontSize:10,flexShrink:0}} onClick={()=>navigator.clipboard.writeText(charData.image.id)} title="Copy"><i className="ti ti-copy" style={{fontSize:12}}></i></button>}
             </div>
           </div>
+          <CharPills charData={charData} updChar={updChar}/>
           <button className="btn" style={{width:'100%',justifyContent:'center'}} onClick={handleBanner}><i className="ti ti-photo"></i>{(charData.companion_profile_banner_image?.data||charData.companion_profile_banner_image?.relPath)?'Change Banner':'Set Banner'}</button>
           {/* Gate on data OR relPath: once the base64 migration clears .data and sets
               .relPath, gating on .data alone hides a banner that still exists. */}
@@ -14250,6 +14319,64 @@ function Modal({modal,setModal,data,update,setData,assignLore,assignChar,assignC
 // onMouseDown preventDefault on every button is load-bearing: without it mousedown blurs
 // the textarea, the selection collapses, and by the time onClick runs the command has
 // nothing to act on. The existing Highlight button does the same for the same reason.
+
+function CharPills({charData, updChar}) {
+  const [sel, setSel] = useState(null);
+  const pills = charPills(charData);
+  const chosen = sel ? pills.find(p => p.key === sel) : null;
+
+  const setState = (key, patch) => updChar(c => {
+    if (!c.field_state) c.field_state = {};
+    const e = Object.assign({}, c.field_state[key] || {}, patch);
+    // Keep the object clean rather than accumulating empty entries on every character.
+    if (!e.done) delete e.done;
+    if (!e.why) delete e.why;
+    if (Object.keys(e).length) c.field_state[key] = e; else delete c.field_state[key];
+  });
+
+  const n = {grey:0, amber:0, green:0};
+  pills.forEach(p => n[pillState(p)]++);
+
+  return (
+    <div className="field-block" style={{padding:'10px 12px'}}>
+      <label style={{fontSize:10}}>Progress <span style={{color:'var(--text3)',fontWeight:'normal',textTransform:'none',letterSpacing:0}}>
+        ({n.green} done · {n.amber} unconfirmed · {n.grey} empty)
+      </span></label>
+      <div className="pill-strip" style={{marginTop:6}}>
+        {pills.map(p => (
+          <span key={p.key} className={'fpill ' + pillState(p) + (sel === p.key ? ' sel' : '')}
+            title={p.why || ''} onClick={() => setSel(sel === p.key ? null : p.key)}>
+            {p.label}{p.why ? <i className="fpill-why"></i> : null}
+          </span>
+        ))}
+      </div>
+
+      {chosen && <div className="fpill-detail">
+        <div style={{fontSize:11,color:'var(--text2)',marginBottom:8}}>
+          <strong>{chosen.label}</strong> — {chosen.done ? 'marked done' : (chosen.filled ? 'has content, not confirmed' : 'empty')}
+        </div>
+        <button className="btn" style={{fontSize:11,width:'100%',justifyContent:'center',marginBottom:8}}
+          onClick={() => setState(chosen.key, {done: !chosen.done})}>
+          <i className={'ti ' + (chosen.done ? 'ti-arrow-back-up' : 'ti-check')}></i>
+          {chosen.done ? 'Needs work' : 'Mark done'}
+        </button>
+        <textarea value={chosen.why} placeholder="Why it is not done yet…"
+          onChange={e => setState(chosen.key, {why: e.target.value})}
+          style={{width:'100%',minHeight:48,background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text)',padding:'6px 8px',borderRadius:'var(--r)',fontSize:11,outline:'none',resize:'vertical',fontFamily:'inherit'}}/>
+      </div>}
+    </div>
+  );
+}
+
+// ── Field-state pills ─────────────────────────────────────────────────────────
+// Lives in the character sidebar, which renders outside the tab switch, so marking
+// the short description done does not require being on that tab and the strip sits
+// in the same place on every tab.
+//
+// Clicking a pill SELECTS it rather than toggling it. A mis-click on a toggle would
+// silently change stored data with nothing to notice, and the detail row gives a
+// proper-sized target for the two things worth doing. Fifteen small controls
+// scattered across the pills would be the worse trade.
 
 function MdToolbar({onCmd, lore}) {
   const [macros, setMacros] = useState(false);
