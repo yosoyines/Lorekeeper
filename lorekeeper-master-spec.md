@@ -1407,6 +1407,31 @@ entirely green — the two halves of the app contradicted each other. It now ren
 The gap badge on the right of a Rework row was rendering `gaps.length` on a number and had
 therefore been blank since it was written. It prints the count now.
 
+### Membership is outstanding pills, not `reworked_at`
+
+**`reworked_at` gates nothing.** It used to: the panel skipped any companion carrying one,
+on the reasoning that it had been reworked and exported, so it was done. That is a one-time
+*finished* stamp in a model where gaps appear **afterwards** — a new check, a new intro, an
+unmarked pill, a link never pasted.
+
+Althaem found it the hour it shipped. Reworked and exported, then the `saucepan link` check
+arrived and found it missing, and the row had already left the panel permanently. Ine:
+*"althaem doesn't have a link, probably should appear in rework with that one missing.
+Because otherwise? I don't have a way to know."*
+
+Membership is now `status === 'posted' && reworkGapCount(c) > 0`. `reworked_at` stays on the
+row as context — it answers *why is this back?* — and decides nothing. Same shape as every
+other bug in this file's history: a field standing in for a fact nobody recorded. The pills
+record the fact, so ask them.
+
+**The sort flipped with it: fewest gaps first.** Descending made sense when the list could
+only shrink. Now that gaps drive membership, a *low* count usually means something changed
+on a companion Ine had already finished, which is news, while fifteen gaps is a backlog she
+already knows about. Descending put the news last, which with the five-row cap hid Althaem's
+single missing link behind **Show all** — the exact failure the change existed to fix. A row
+with one outstanding pill is also one action from leaving the list, so it is the actionable
+one either way.
+
 ---
 
 ## UUID Boxes — what a bad paste does

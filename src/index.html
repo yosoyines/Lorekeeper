@@ -3676,6 +3676,14 @@ function pillCounts(c) {
   return n;
 }
 
+// Day-month from an ISO timestamp, by string splitting — never new Date(str).
+function reworkStamp(iso) {
+  if (!iso) return '';
+  const p = String(iso).split('T')[0].split('-');
+  if (p.length !== 3) return '';
+  return (+p[2]) + ' ' + (MONTHS[+p[1] - 1] || '').slice(0, 3);
+}
+
 function reworkPostedKey(c) {
   const dates = (c.posted_dates || []).slice().sort();
   return dates[0] || c.created_at || '9999';
@@ -8774,11 +8782,29 @@ function ReworkPanel({data, openChar}) {
   const rows = [];
   data.characters.forEach(c => {
     if (c.status !== 'posted') return;
-    if (c.reworked_at) return; // reworked and exported — done
-    rows.push({c: c, gaps: reworkGapCount(c), since: reworkPostedKey(c)});
+    // reworked_at used to end the row here, permanently: one export after a rework and
+    // the companion left this list for good. That is a one-time "finished" stamp in a
+    // model where gaps appear AFTERWARDS — a new check, a new intro, an unmarked pill, a
+    // link that was never pasted. Althaem was reworked and exported, then the saucepan
+    // link check arrived and found it missing, and there was nowhere for Ine to see that.
+    // Her words: "otherwise? I don't have a way to know."
+    //
+    // Same shape as every other bug in this file's history: a field standing in for a
+    // fact nobody recorded. The pills record the fact, so ask them. reworked_at stays as
+    // context on the row — it answers "why is this back?" — and gates nothing.
+    const gaps = reworkGapCount(c);
+    if (gaps === 0) return;
+    rows.push({c: c, gaps: gaps, since: reworkPostedKey(c)});
   });
   if (rows.length === 0) return null;
-  rows.sort((a, b) => (b.gaps - a.gaps) || a.since.localeCompare(b.since));
+  // Fewest gaps FIRST, which is the reverse of what this sorted by when the list was
+  // gated on reworked_at and could only shrink. Two reasons it flipped. A row with one
+  // outstanding pill is one action from leaving the list, so it is the actionable one.
+  // And now that gaps drive membership, a LOW count usually means something changed on a
+  // companion Ine had already finished — which is news, where fifteen gaps is a backlog
+  // she already knows about. Sorting news behind the backlog hid Althaem's single missing
+  // link under "Show all", which is the thing this change exists to stop.
+  rows.sort((a, b) => (a.gaps - b.gaps) || a.since.localeCompare(b.since));
   const visible = showAll ? rows : rows.slice(0, 5);
   const toggle = () => setShowAll(v => !v);
   return (
@@ -8807,7 +8833,7 @@ function ReworkRow({c, gaps, data, openChar}) {
       </div>
       <div style={{flex:1,minWidth:0}}>
         <div style={{fontSize:13,fontWeight:600,color:'var(--text)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{c.display_name||c.name}</div>
-        <div style={{fontSize:11,color:'var(--text3)',marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{world?.name||'No world'}</div>
+        <div style={{fontSize:11,color:'var(--text3)',marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{world?.name||'No world'}{c.reworked_at?' \u00b7 reworked '+reworkStamp(c.reworked_at):''}</div>
         <div style={{display:'flex',flexWrap:'wrap',gap:3,marginTop:5}}>
           {charPills(c).map(p => <span key={p.key} title={p.why||''} className={'fpill '+pillState(p)} style={{fontSize:9,cursor:'default'}}>
             {pillDone(p) ? '\u2713 ' : ''}{p.label}{p.why?<i className="fpill-why"></i>:null}

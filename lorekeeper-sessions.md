@@ -847,6 +847,14 @@ All five had no `field_state` at all, so they came out 12–14 amber and 3–4 g
 
 The gap badge beside each Rework row was rendering `gaps.length` on a number. It had been printing nothing since it was written and nobody had noticed, which is its own small argument for server-rendering a component rather than reading it.
 
+**And the fix was incomplete, which Althaem exposed within the hour.** Rework also skipped any companion carrying `reworked_at` — reworked and exported, therefore done. Althaem had been reworked and exported that afternoon, so when the new link check found its missing `source_url`, the row had already left the panel for good. Ine: *"althaem doesn't have a link, probably should appear in rework with that one missing. Because otherwise? I don't have a way to know."*
+
+**`reworked_at` is a one-time *finished* stamp in a model where gaps appear afterwards** — a new check, a new intro, an unmarked pill, a link never pasted. It is the same mistake as the checklist it sat next to, one layer up: the panel had stopped grading by occupancy and was still *gating* by a proxy. Membership is now simply "posted, with outstanding pills"; `reworked_at` stays on the row as context, answering *why is this back?*, and decides nothing.
+
+**Worth noting what caught it: she did, not the tests.** The suite asserted the five known rows and they were right. Nothing asserted *which companions can never appear*, because the gate was inherited rather than written, and inherited conditions do not get tested — they get carried. The question that would have found it is "what does this filter exclude that the new model would include?", and it was not asked because the filter was not the thing being changed.
+
+The sort flipped in the same fix. Descending by gap count was right when the list could only shrink; now that gaps drive membership, a low count means something changed on a companion already finished, which is news, while fifteen gaps is a known backlog. Descending put the news last, and with the five-row cap that hid Althaem's single missing link behind **Show all** — fixing the invisibility by making it one click less invisible.
+
 ### The Saucepan link pill, and the deadlock it nearly created
 
 Her ask: a posted companion with no link should read as incomplete. Straightforward — until the gate.
