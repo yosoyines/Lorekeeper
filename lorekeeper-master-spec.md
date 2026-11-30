@@ -1327,6 +1327,96 @@ All four gates were run against the real data file before and after, as sets: **
 
 ---
 
+## Field States — the three pills
+
+`c.field_state[key] = {done: bool, why: string}`. App-only, stripped from the companion
+export, preserved by the character importer because that importer is an allowlist and
+never names it.
+
+| | meaning | where it comes from |
+|---|---|---|
+| **grey** | the field is empty | computed |
+| **amber** | filled, nobody has confirmed it | computed, the default |
+| **green** | finished | Ine's click — `field_state[key].done` |
+
+**Why it exists.** `CHAR_CHECKS` tests whether a field is non-empty, which is *occupancy*,
+not completeness. Six of its checks are satisfied by applying a template alone, so a freshly
+templated character read as 6/14 complete before a word had been written for it. Her own
+data makes the rest of the case: a character whose display name was "Lalala" passed the
+display-name check. Doneness is a fact only she holds, so it is stored rather than inferred.
+
+`done` on an **empty** field is deliberate and shows green. It means "this one is meant to
+be empty", which is a real answer for voice, a portrait slot, or a companion that will never
+be posted.
+
+`why` is the reason an amber is amber, and it carries most of what used to live in her
+separate per-character notes file. It prints under the row in the In Progress and Rework
+panels, so the panel *is* the note.
+
+### Keys
+
+The `CHAR_CHECKS` label **is** the storage key. Renaming a label orphans whatever state was
+stored under the old one; if a label must change, migrate the keys in the same edit.
+
+Intros are the exception: one pill per intro, keyed `intro:<lk_id>`, so a pill follows its
+intro through a reorder. A single `intros` check testing `length > 0` went green on the
+first intro and stayed there forever.
+
+### Auto-green — exactly one check has it
+
+A third element on a `CHAR_CHECKS` row is an **auto-green test**: when it passes, the pill is
+green without a click. `saucepan link` is the only one, and the reason is narrow enough to
+state: green is her click everywhere else because a template can fill a prose field with
+placeholder text and no machine can tell the difference. A link cannot be placeholder-filled
+— either it is a well-formed `https://saucepan.ai/companion/<uuid>` or it is not, and that
+is the whole fact. `pillDone(p)` is the single predicate every count, filter and gate reads,
+so a second auto check later needs no second sweep.
+
+The link is **owed only once the companion is posted**. Requiring one to leave `draft` would
+deadlock the draft → ready gate, because `ready` means finished and *not yet* uploaded, and
+the link does not exist until the upload happens. So the test is
+`status !== 'posted' || isSaucepanLink(source_url)`: nothing owed before posting, grey the
+moment it is posted without one, amber if the link is present but malformed. Her click still
+wins on top — `done` on a missing link means "this one is never going to have one".
+
+Measured when it shipped: 58 of 80 companions had a link, 6 posted ones did not, and exactly
+one companion (Althaem) went from complete to incomplete on the strength of the new pill.
+
+### Rework reads the same pills
+
+The Rework panel used to run its own occupancy checklist (`reworkChecks`, deleted). That is
+how five companions sitting in the Rework list *because they need reworking* showed up almost
+entirely green — the two halves of the app contradicted each other. It now renders
+`charPills` like everywhere else. All five had no `field_state` at all, so they read as
+12–14 amber and 3–4 grey, which is the honest answer: filled but unconfirmed, and empty.
+
+The gap badge on the right of a Rework row was rendering `gaps.length` on a number and had
+therefore been blank since it was written. It prints the count now.
+
+---
+
+## UUID Boxes — what a bad paste does
+
+Measured against **all 323 image ids in Ine's data**: every one is exactly 36 characters,
+lowercase hex, 8-4-4-4-12. The version nibble is `4` in all 323, but the variant nibble is
+**not** RFC-constrained — 0 through f all occur — so a validator enforcing RFC 4122 would
+reject about a quarter of her real ids. Shape only, therefore. That is enough: a bad paste is
+a whole URL or a truncated string, never a variant-bit quibble.
+
+- **`uuidClean(v)`** runs on every one of the five UUID boxes (portrait, banner, portrait
+  slot, lorebook cover, collection cover). Pasting the whole companion URL in was the common
+  slip and used to mean a trip through the Tools panel to cut the id out. One UUID in the
+  pasted text wins and is lowercased; none, or more than one *different* one, hands the text
+  back untouched so a genuinely broken paste still shows red rather than being silently
+  half-fixed. It calls `extractUuids`, the same extractor the Tools panel uses, so the box
+  and the tool can never disagree.
+- **`uuidBad(v)`** drives the `.uuid-bad` red outline: non-empty and not a bare UUID.
+- **`UUID_ONLY_RE` is not `UUID_RE`.** `UUID_RE` further down block 1 is `/g`, so `.test()`
+  on it would carry `lastIndex` between calls and alternate true/false on the same string.
+  `UUID_ONLY_RE` is anchored and flagless, for testing only.
+
+---
+
 ## Starting Scenarios — two ids and a sentinel
 
 ### `id` is Saucepan's. `lk_id` is Lorekeeper's.

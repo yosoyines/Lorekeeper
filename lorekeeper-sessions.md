@@ -824,3 +824,57 @@ Two things the entry did not have, both found on the registration form:
 Between building it and that working there was one wrong turn worth recording, because it will recur. Ine pressed Ctrl+R and got `No handler registered for 'github-device-start'` — **a window reload re-reads `index.html` but leaves the main process running the code it loaded at launch.** So the new button appeared, which made everything look updated, while the IPC handler behind it did not exist in the running process. Correct code was on disk the entire time.
 
 The diagnosis was obvious enough to guess, and guessing would have been wrong practice: **"you didn't restart properly" is what a real bug sounds like when you are not looking.** Checking first that all three handlers really were inside `createGitHubBackup`, at the right indentation, with the client id present, cost one command and meant the restart advice was a conclusion rather than a hope. The first attempt at that check used brace-matching and reported that even the *pre-existing* handler was outside the function — a bad test giving a confident wrong answer, caught only because the result was impossible. Line numbers and indentation settled it.
+
+---
+
+## Session 52 — pills that agree with each other
+
+### The typing lag was mine, and `updChar` is not a setter
+
+Ine: *"it has a VERY long delay to let me edit. Not only scenarios, no editable field."* App-wide, every field, immediately after the field-state pills shipped.
+
+`updChar` builds a full companion export and writes a JSON file to disk over IPC whenever the character has a `companion_folder` — and **all 80 of hers do**. The reason textarea on the pill detail row was bound straight to it, so every keystroke queued an export build plus a disk write, and the backed-up IPC queue slowed every other field in the app. Buffered the same way `MdField` already was: local draft, 700 ms debounce, flush on blur and on switching pills, since switching does not fire blur.
+
+**`charPills` was measured first and cleared** — 0.24 ms for all 80 characters, 0.0011 ms each — before looking anywhere else. The derivation was never the cost; the commit was. Worth the one measurement, because "the new computed thing must be slow" is the obvious wrong answer.
+
+### Rework was grading by occupancy while everything else graded by confirmation
+
+Ine: *"now we have a thing with the rework ones, which, again, are there because they need to be reworked."* Five companions sitting in the Rework list because she put them there, showing up almost entirely green.
+
+Rework ran its own checklist, `reworkChecks`, which ticked any non-empty field. That is the exact occupancy-as-completeness mistake the pills were built to replace, still live in the one panel whose whole purpose is to say "this is not finished". **Two components answering the same question differently is not a disagreement to arbitrate; one of them is simply the older model that was not swept.** Deleted it, and Rework now renders `charPills` like everything else.
+
+All five had no `field_state` at all, so they came out 12–14 amber and 3–4 grey — which is what she asked for in the first place: *"amber for those things that haven't been checked, grey for those fields it doesn't have."*
+
+The gap badge beside each Rework row was rendering `gaps.length` on a number. It had been printing nothing since it was written and nobody had noticed, which is its own small argument for server-rendering a component rather than reading it.
+
+### The Saucepan link pill, and the deadlock it nearly created
+
+Her ask: a posted companion with no link should read as incomplete. Straightforward — until the gate.
+
+`charIsComplete` is the **draft → ready** gate, and `ready` means finished and *not yet uploaded*. A Saucepan link does not exist until the upload happens. Adding the link to the gate would have meant no draft could ever be marked ready again: she would need a link to reach `ready`, and `ready` is the state before the posting that produces the link. **The tests caught it, not the reasoning** — the assertion was "a linkless draft can still reach ready", written because the gate was on the list of things the pill touched, and it failed.
+
+Fixed by making the link **owed only once posted**: `status !== 'posted' || isSaucepanLink(source_url)`. Nothing owed before posting, grey the moment it is posted without one, amber if present but malformed.
+
+This is also the first **auto-green** check — green without her click — and the exception needed a stated reason rather than a convenience. Green is her click everywhere else because a template can fill a prose field with placeholder text and no machine can tell. A link cannot be placeholder-filled: it either parses as `https://saucepan.ai/companion/<uuid>` or it does not, and that is the whole fact. One predicate, `pillDone`, now backs every count, filter and gate, so a second auto check will not need a second sweep.
+
+### `field_state` had been leaking to Saucepan since the session before
+
+Found while auditing which character keys survive `buildCompanionExport`: **63 companions were exporting `field_state`**, an app-only field, because adding it two steps earlier did not come with the matching strip. The spec's own rule — *adding an app-only field means adding it to the strip list in the same edit* — was written down and then not followed by the person who wrote it down.
+
+The audit that found it took one query: list every key present on any character, subtract the destructured strip list, read what is left. **That query should run whenever a field is added to the character model**, and it is cheap enough to run unprompted.
+
+The importer was fine, and fine *by construction*: it is an `Object.assign` over named keys, so a field it has never heard of survives on the existing record. Allowlist importers, denylist exporters — the asymmetry paid off in the direction the spec predicts.
+
+### UUID boxes: what the data said, against what the standard says
+
+Ine: *"portrait uuid should highlight when it is a wrong paste, like it should have x amount of characters"* — she sometimes pastes the whole companion URL, notices, then runs it through the Tools extractor.
+
+Checked all **323 image ids** in her data before writing the validator. Every one is 36 characters, lowercase hex, 8-4-4-4-12. The version nibble is `4` throughout — but the variant nibble is **not** RFC 4122-constrained: 0 through f all occur. **A validator written from the standard rather than from her data would have rejected about a quarter of her real ids on load.** Shape only, therefore.
+
+Since the extractor already existed, the box now calls it: paste a URL and the id is kept, the rest dropped. A paste with no UUID, or with two different ones, is handed back untouched and outlined red. The trip to the Tools panel is gone rather than merely flagged.
+
+One trap avoided by reading first: `UUID_RE` already existed further down block 1 and is `/g`. `.test()` on a `/g` regex carries `lastIndex` and alternates true/false on the same string. A separate anchored, flagless regex for testing, and a test asserting `uuidClean` gives the same answer twice in a row.
+
+### Method note
+
+Two of this session's four items were specified correctly and still wrong in a way only execution revealed — the draft gate, and the variant nibble. Both were caught by tests written against her real data file rather than against fixtures. **The fixture would have been built from the same wrong assumption as the code.**

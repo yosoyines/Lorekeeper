@@ -402,6 +402,7 @@
   .fpill.green { background:rgba(110,231,183,0.12); border-color:rgba(110,231,183,0.35); color:#6ee7b7; }
   .fpill.sel   { outline:2px solid var(--accent); outline-offset:1px; }
   .fpill-why   { width:5px; height:5px; border-radius:50%; background:currentColor; flex:none; }
+  .uuid-bad { border-color:#f87171 !important; background:rgba(248,113,113,0.07) !important; color:#fca5a5 !important; }
   .fpill-detail { margin-top:8px; padding:10px; background:var(--bg2); border:1px solid var(--accent2); border-radius:var(--r); }
   .md-bar { display:flex; flex-wrap:wrap; align-items:center; gap:2px; position:relative; margin-bottom:6px; padding:4px 6px; background:var(--bg3); border:1px solid var(--border); border-radius:var(--r); }
   .md-bar-btn { display:inline-flex; align-items:center; justify-content:center; width:28px; height:26px; padding:0; background:transparent; border:1px solid transparent; border-radius:4px; color:var(--text2); cursor:pointer; font-size:15px; line-height:1; }
@@ -2245,8 +2246,52 @@ const CHAR_CHECKS = [
   ["portrait UUID",  c => !!(c.image && c.image.id)],
   ["portrait slots", c => (c.portraits||[]).length > 0],
   ["intros",         c => (c.starting_scenarios||[]).length > 0],
-  ["voice",          c => !!String(c.voice_catalog_id||"").trim()]
+  ["voice",          c => !!String(c.voice_catalog_id||"").trim()],
+  // The only check with a third element. A third element is an AUTO-GREEN test: when it
+  // passes, the pill is green without Ine having clicked it. Everywhere else green is her
+  // click and only hers, because a template can fill a prose field with placeholder text
+  // and no machine can tell. A link cannot be placeholder-filled: either it is a
+  // well-formed saucepan.ai/companion/<uuid> or it is not, and that is the whole fact.
+  // Her click still works on top of it — done on a MISSING link means "this one is never
+  // going to have one", which is a real answer for a companion she will not post.
+  ["saucepan link",  c => !!String(c.source_url||"").trim(),
+                     c => c.status !== 'posted' || isSaucepanLink(c.source_url)]
 ];
+
+// ── UUIDs pasted from the site ───────────────────────────────────────────────
+// Measured against all 323 image ids in Ine's data: every one is exactly 36 characters,
+// lowercase hex, 8-4-4-4-12. The version nibble is 4 in all 323, but the variant nibble
+// is NOT RFC-constrained — 0 through f all occur — so a validator that enforced RFC 4122
+// would reject about a quarter of her real ids. Shape only, therefore. That is enough:
+// a bad paste is a whole URL or a truncated string, never a variant-bit quibble.
+// NOT the UUID_RE further down this block: that one is /g, so .test() on it would carry
+// lastIndex between calls and alternate true/false on the same string. This one is
+// anchored and flagless, for testing only.
+const UUID_ONLY_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+// Non-empty and not a UUID — what the red outline keys off.
+function uuidBad(v) {
+  const t = String(v || "").trim();
+  return t.length > 0 && !UUID_ONLY_RE.test(t);
+}
+
+// Pasting the whole companion URL into a UUID box is the common slip, and it used to mean
+// a trip through the Tools panel to cut the id out. Same extractor the tool uses, so the
+// box and the tool can never disagree. One UUID in the pasted text wins; none, or more
+// than one, hands the text back untouched so a genuinely broken paste still shows red
+// rather than being silently half-fixed.
+function uuidClean(v) {
+  const t = String(v == null ? "" : v);
+  if (UUID_ONLY_RE.test(t.trim())) return t.trim().toLowerCase();
+  const found = extractUuids(t);
+  return found.length === 1 ? found[0] : t;
+}
+
+// A companion's page on the site. Checked whole rather than by prefix: all 58 links in
+// her data are exactly this shape, so anything else is a paste that went wrong.
+function isSaucepanLink(v) {
+  return /^https:\/\/saucepan\.ai\/companion\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(String(v || "").trim());
+}
 
 // Banner UUID actually used on export. A manually pasted id always wins; otherwise the
 // companion inherits the banner of any community collection it belongs to, so shared
@@ -2267,7 +2312,8 @@ const CHAR_CHECKS = [
 function buildCompanionExport(c, data) {
   const {world_id, status, schedule_dates, posted_dates, collections, linked_lorebooks,
          companion_folder, site_last_synced_at, export_filename, lorebook_entry_text,
-         lorebook_entry_title, voice_catalog_id, reworked_at, source_url, ...rest} = c;
+         lorebook_entry_title, voice_catalog_id, reworked_at, source_url, field_state,
+         ...rest} = c;
   // Site accepts image references only as {id:"uuid"} — never base64, never a local path.
   const exportImage = rest.image && rest.image.id ? {id: rest.image.id} : null;
   const exportPortraits = (rest.portraits || []).map(p => {
@@ -2778,6 +2824,14 @@ function stSafeName(c) {
 // Where a character's exports belong. Mirrors what exportMd already does.
 function stFolderFor(c) {
   return c.companion_folder ? 'Companions/' + c.companion_folder : 'Companions';
+}
+
+// Where the file actually went, not where the dialog offered to put it. Opened after a
+// SillyTavern export so the card is there to drag out rather than hunted for.
+function stRevealSaved(fullPath) {
+  if (!fullPath) return;
+  const dir = String(fullPath).replace(/[\\/][^\\/]*$/, '');
+  if (dir) window.lorekeeper.openFolder(dir);
 }
 
 // The JSON card. Nothing is stamped on the character: an ST export is not a Saucepan
@@ -3538,16 +3592,6 @@ const BANNER_HINT_STYLE = {fontSize:10,color:'var(--text3)',marginTop:6,lineHeig
 
 const BANNER_CHIP_STYLE = {marginTop:6,width:'100%',justifyContent:'center',fontSize:10,padding:'4px 6px'};
 
-const RW_OK_STYLE = {fontSize:9,padding:'1px 5px',borderRadius:3,background:'rgba(110,231,183,0.12)',color:'#6ee7b7',border:'1px solid rgba(110,231,183,0.25)'};
-
-const RW_GAP_STYLE = {fontSize:9,padding:'1px 5px',borderRadius:3,background:'rgba(251,191,36,0.12)',color:'var(--amber)',border:'1px solid rgba(251,191,36,0.25)'};
-
-// Returns every depth field with whether it's filled, so the row shows a full checklist
-// rather than only the gaps.
-function reworkChecks(c) {
-  return CHAR_CHECKS.map(function (f) { return {label: f[0], ok: !!f[1](c)}; });
-}
-
 // True when every field is present — the condition for allowing draft -> ready.
 function charIsComplete(c) {
   // Every pill green, not every field non-empty. Occupancy is what let Rhett Norris
@@ -3556,7 +3600,7 @@ function charIsComplete(c) {
   //
   // Strict on purpose: a character is ready when Ine has said each part is finished,
   // and nothing else can know that.
-  return charPills(c).every(function (p) { return !!p.done; });
+  return charPills(c).every(pillDone);
 }
 
 // ── Field states: grey, amber, green ───────────────────────────────────────────
@@ -3584,15 +3628,15 @@ function charIsComplete(c) {
 // in the same edit — do not rename one casually.
 function charPills(c) {
   const st = c.field_state || {};
-  const read = (key, filled, label) => {
+  const read = (key, filled, label, auto) => {
     const e = st[key] || {};
-    return {key: key, label: label, filled: !!filled, done: !!e.done, why: e.why || ''};
+    return {key: key, label: label, filled: !!filled, done: !!e.done, why: e.why || '', auto: !!auto};
   };
   // Every check except "intros", which becomes one pill per intro below — a single
   // check testing length > 0 goes green on the first intro and stays there forever.
   const out = CHAR_CHECKS
     .filter(function (f) { return f[0] !== 'intros'; })
-    .map(function (f) { return read(f[0], f[1](c), f[0]); });
+    .map(function (f) { return read(f[0], f[1](c), f[0], f[2] ? f[2](c) : false); });
   // Keyed by lk_id so a pill follows its intro through a reorder. Falls back to the
   // index only for an intro that predates the backfill, which should not occur after
   // one load but costs nothing to tolerate.
@@ -3604,9 +3648,14 @@ function charPills(c) {
   return out;
 }
 
+// Settled: Ine clicked it, or it is an auto-green check that passes. Every count, filter
+// and gate goes through this rather than reading p.done, so adding a second auto check
+// later needs no second sweep.
+function pillDone(p) { return !!(p.done || p.auto); }
+
 // grey | amber | green, for styling and for counting.
 function pillState(p) {
-  if (p.done) return 'green';
+  if (pillDone(p)) return 'green';
   return p.filled ? 'amber' : 'grey';
 }
 
@@ -3624,11 +3673,12 @@ function reworkPostedKey(c) {
   return dates[0] || c.created_at || '9999';
 }
 
+// Rework used to count OCCUPANCY — any non-empty field was a tick — which is how five
+// companions sitting in the Rework list because they need reworking showed up almost
+// entirely green. The same pills the rest of the app uses, so the two agree: amber is
+// filled but unconfirmed, grey is empty, green is settled.
 function reworkGapCount(c) {
-  const checks = reworkChecks(c);
-  let n = 0;
-  for (let i = 0; i < checks.length; i++) { if (!checks[i].ok) n++; }
-  return n;
+  return charPills(c).filter(function (p) { return !pillDone(p); }).length;
 }
 
 function sortedWorlds(data) {
@@ -8611,7 +8661,7 @@ function InProgressPanel({data, setSelectedChar}) {
   // than the five most actionable.
   const scored = data.characters
     .filter(c => c.status !== 'posted')
-    .map(c => ({c, gaps: charPills(c).filter(p => !p.done).length}));
+    .map(c => ({c, gaps: charPills(c).filter(p => !pillDone(p)).length}));
   if (scored.length === 0) return null;
 
   // Two separate groups rather than one sorted list: drafts are work to finish,
@@ -8680,7 +8730,7 @@ function InProgressRow({c, data, setSelectedChar}) {
   // Anything not green is outstanding. Reasons print beneath, which is what turns this
   // row into the note Ine used to keep for that character in a separate file.
   const pills = charPills(c);
-  const outstanding = pills.filter(p => !p.done);
+  const outstanding = pills.filter(p => !pillDone(p));
   const reasons = outstanding.filter(p => p.why);
   const open = () => setSelectedChar(c);
   const hoverOn = e => e.currentTarget.style.borderColor = 'var(--accent2)';
@@ -8751,10 +8801,12 @@ function ReworkRow({c, gaps, data, openChar}) {
         <div style={{fontSize:13,fontWeight:600,color:'var(--text)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{c.display_name||c.name}</div>
         <div style={{fontSize:11,color:'var(--text3)',marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{world?.name||'No world'}</div>
         <div style={{display:'flex',flexWrap:'wrap',gap:3,marginTop:5}}>
-          {reworkChecks(c).map(ch => <span key={ch.label} style={ch.ok ? RW_OK_STYLE : RW_GAP_STYLE}>{ch.ok ? '\u2713 ' : ''}{ch.label}</span>)}
+          {charPills(c).map(p => <span key={p.key} title={p.why||''} className={'fpill '+pillState(p)} style={{fontSize:9,cursor:'default'}}>
+            {pillDone(p) ? '\u2713 ' : ''}{p.label}{p.why?<i className="fpill-why"></i>:null}
+          </span>)}
         </div>
       </div>
-      <span style={{fontSize:10,color:'var(--text3)',background:'var(--bg3)',border:'1px solid var(--border)',padding:'2px 7px',borderRadius:4,alignSelf:'flex-start',flexShrink:0,marginTop:2}}>{gaps.length}</span>
+      <span style={{fontSize:10,color:'var(--text3)',background:'var(--bg3)',border:'1px solid var(--border)',padding:'2px 7px',borderRadius:4,alignSelf:'flex-start',flexShrink:0,marginTop:2}}>{gaps}</span>
     </div>
   );
 }
@@ -9551,7 +9603,7 @@ function LorePage({lorebook,data,update,exportLore,initialTab,importJSON,setModa
           <div className="info-card">
             <h4>Portrait Image ID <span style={{color:'var(--text3)',fontWeight:'normal',textTransform:'none',letterSpacing:0,fontSize:10}}>(from site)</span></h4>
             <div style={{display:'flex',gap:4}}>
-              <input value={lore.image_id||''} onChange={e=>updLore(l=>{l.image_id=e.target.value||null;})} placeholder="paste UUID..." style={{flex:1,background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text)',padding:'4px 6px',borderRadius:'var(--r)',fontSize:10,outline:'none',fontFamily:'monospace',minWidth:0}}/>
+              <input value={lore.image_id||''} className={uuidBad(lore.image_id)?'uuid-bad':''} onChange={e=>updLore(l=>{l.image_id=uuidClean(e.target.value)||null;})} placeholder="paste UUID..." style={{flex:1,background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text)',padding:'4px 6px',borderRadius:'var(--r)',fontSize:10,outline:'none',fontFamily:'monospace',minWidth:0}}/>
               {lore.image_id?<button className="btn" style={{padding:'3px 5px',flexShrink:0}} onClick={()=>navigator.clipboard.writeText(lore.image_id)}><i className="ti ti-copy" style={{fontSize:11}}></i></button>:null}
             </div>
           </div>
@@ -10156,7 +10208,7 @@ function CharDetailPage({char,data,update,initialTab,exportChar,importJSON,setMo
           <div className="field-block" style={{padding:'10px 12px'}}>
             <label style={{fontSize:10}}>Profile Pic <span style={{color:'var(--text3)',fontWeight:'normal',textTransform:'none',letterSpacing:0}}>(from site)</span></label>
             <div style={{display:'flex',gap:6,marginTop:4}}>
-              <input value={charData.image?.id||''} onChange={e=>updChar(c=>{if(!c.image)c.image={};c.image.id=e.target.value;const pp=c.portraits&&c.portraits.find(p=>p.name==='profile_pic');if(pp){if(!pp.image)pp.image={};pp.image.id=e.target.value||undefined;}})} placeholder="paste UUID…" style={{flex:1,background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text)',padding:'5px 8px',borderRadius:'var(--r)',fontSize:11,outline:'none',fontFamily:'monospace',minWidth:0}}/>
+              <input value={charData.image?.id||''} className={uuidBad(charData.image?.id)?'uuid-bad':''} onChange={e=>updChar(c=>{const v=uuidClean(e.target.value);if(!c.image)c.image={};c.image.id=v;const pp=c.portraits&&c.portraits.find(p=>p.name==='profile_pic');if(pp){if(!pp.image)pp.image={};pp.image.id=v||undefined;}})} placeholder="paste UUID…" style={{flex:1,background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text)',padding:'5px 8px',borderRadius:'var(--r)',fontSize:11,outline:'none',fontFamily:'monospace',minWidth:0}}/>
               {charData.image?.id&&<button className="btn" style={{padding:'4px 6px',fontSize:10,flexShrink:0}} onClick={()=>navigator.clipboard.writeText(charData.image.id)} title="Copy"><i className="ti ti-copy" style={{fontSize:12}}></i></button>}
             </div>
           </div>
@@ -10168,7 +10220,7 @@ function CharDetailPage({char,data,update,initialTab,exportChar,importJSON,setMo
           <div className="field-block" style={{padding:'10px 12px'}}>
             <label style={{fontSize:10}}>Banner <span style={{color:'var(--text3)',fontWeight:'normal',textTransform:'none',letterSpacing:0}}>(from site)</span></label>
             <div style={{display:'flex',gap:6,marginTop:4}}>
-              <input value={charData.companion_profile_banner_image?.id||''} onChange={e=>updChar(c=>{if(!c.companion_profile_banner_image)c.companion_profile_banner_image={};c.companion_profile_banner_image.id=e.target.value;})} placeholder={communityColl?communityColl.image.id:'paste UUID…'} style={BANNER_INPUT_STYLE}/>
+              <input value={charData.companion_profile_banner_image?.id||''} className={uuidBad(charData.companion_profile_banner_image?.id)?'uuid-bad':''} onChange={e=>updChar(c=>{if(!c.companion_profile_banner_image)c.companion_profile_banner_image={};c.companion_profile_banner_image.id=uuidClean(e.target.value);})} placeholder={communityColl?communityColl.image.id:'paste UUID…'} style={BANNER_INPUT_STYLE}/>
               {charData.companion_profile_banner_image?.id&&<button className="btn" style={BANNER_COPY_STYLE} onClick={()=>navigator.clipboard.writeText(charData.companion_profile_banner_image.id)} title="Copy"><i className="ti ti-copy" style={{fontSize:12}}></i></button>}
             </div>
             {communityColl&&!charData.companion_profile_banner_image?.id&&<div style={BANNER_HINT_STYLE}>Inherited from "{communityColl.name}" — exports automatically. Paste a UUID above to override.</div>}
@@ -10276,7 +10328,7 @@ function CharDetailPage({char,data,update,initialTab,exportChar,importJSON,setMo
                     <div style={{padding:'4px 8px',background:'var(--bg2)',borderTop:'1px solid var(--border)'}}>
                       <div style={{fontSize:9,color:'var(--text3)',marginBottom:3,textTransform:'uppercase',letterSpacing:'0.05em'}}>Image ID (from site)</div>
                       <div style={{display:'flex',gap:4}}>
-                        <input value={p.image?.id||''} onChange={e=>updChar(c=>{const v=e.target.value;if(!c.portraits[i].image)c.portraits[i].image={};c.portraits[i].image.id=v||undefined;})} placeholder="paste UUID..." style={{flex:1,background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text)',padding:'3px 6px',borderRadius:'var(--r)',fontSize:9,outline:'none',fontFamily:'monospace',minWidth:0}}/>
+                        <input value={p.image?.id||''} className={uuidBad(p.image?.id)?'uuid-bad':''} onChange={e=>updChar(c=>{const v=uuidClean(e.target.value);if(!c.portraits[i].image)c.portraits[i].image={};c.portraits[i].image.id=v||undefined;})} placeholder="paste UUID..." style={{flex:1,background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text)',padding:'3px 6px',borderRadius:'var(--r)',fontSize:9,outline:'none',fontFamily:'monospace',minWidth:0}}/>
                         {p.image?.id?<button className="btn" style={{padding:'3px 5px',fontSize:10,flexShrink:0}} onClick={()=>navigator.clipboard.writeText(p.image.id)} title="Copy ID"><i className="ti ti-copy" style={{fontSize:12}}></i></button>:null}
                       </div>
                     </div>
@@ -10457,7 +10509,7 @@ function CharDetailPage({char,data,update,initialTab,exportChar,importJSON,setMo
                 // Ready means ready to post. Allowing it with fields still missing is how a
                 // draft ended up displaying "ready to post" on the dashboard.
                 if((newStatus==='ready'||newStatus==='posted')&&!charIsComplete(charData)){
-                  setModal({type:'incomplete-status',target:newStatus,missing:charPills(charData).filter(p=>!p.done).map(p=>p.why?p.label+' — '+p.why:p.label),charId:charData.id});
+                  setModal({type:'incomplete-status',target:newStatus,missing:charPills(charData).filter(p=>!pillDone(p)).map(p=>p.why?p.label+' — '+p.why:p.label),charId:charData.id});
                   return;
                 }
                 update(d=>{const c=d.characters.find(x=>x.id===charData.id);if(!c)return;
@@ -10811,7 +10863,7 @@ function CollPage({coll,data,update,exportColl,initialTab,importJSON,openChar,se
           <div className="info-card">
             <h4>Image ID <span style={{color:'var(--text3)',fontWeight:'normal',textTransform:'none',letterSpacing:0,fontSize:10}}>(from site)</span></h4>
             <div style={{display:'flex',gap:4}}>
-              <input value={col.image?.id||''} onChange={e=>setCol(c=>{const v=e.target.value;if(!v){c.image=null;}else{if(!c.image)c.image={};c.image.id=v;}})} placeholder="paste UUID..." style={{flex:1,background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text)',padding:'4px 6px',borderRadius:'var(--r)',fontSize:10,outline:'none',fontFamily:'monospace',minWidth:0}}/>
+              <input value={col.image?.id||''} className={uuidBad(col.image?.id)?'uuid-bad':''} onChange={e=>setCol(c=>{const v=uuidClean(e.target.value);if(!v){c.image=null;}else{if(!c.image)c.image={};c.image.id=v;}})} placeholder="paste UUID..." style={{flex:1,background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text)',padding:'4px 6px',borderRadius:'var(--r)',fontSize:10,outline:'none',fontFamily:'monospace',minWidth:0}}/>
               {col.image?.id?<button className="btn" style={{padding:'3px 5px',flexShrink:0}} onClick={()=>navigator.clipboard.writeText(col.image.id)}><i className="ti ti-copy" style={{fontSize:11}}></i></button>:null}
             </div>
           </div>
@@ -11098,12 +11150,13 @@ function SillyTavernExportCard({charData, data}) {
     const res = await exportSillyTavernPng(charData, data, {pronouns});
     setBusy(false);
     if(res.cancelled) return;
-    if(res.ok) setMsg({ok:true, text:'Saved '+Math.round(res.bytes/1024)+' KB to '+res.path});
+    if(res.ok){ setMsg({ok:true, text:'Saved '+Math.round(res.bytes/1024)+' KB to '+res.path}); stRevealSaved(res.path); }
     else setMsg({ok:false, text:res.error});
   };
-  const onJson = () => {
+  const onJson = async () => {
     setMsg(null);
-    exportSillyTavernJson(charData, data, {pronouns});
+    const res = await exportSillyTavernJson(charData, data, {pronouns});
+    if(res && res.success) stRevealSaved(res.filePath);
   };
   const counts = [
     [sum.greetings+' greeting'+(sum.greetings===1?'':'s'), sum.greetings>0],
@@ -14416,7 +14469,7 @@ function CharPills({charData, updChar}) {
 
       {chosen && <div className="fpill-detail">
         <div style={{fontSize:11,color:'var(--text2)',marginBottom:8}}>
-          <strong>{chosen.label}</strong> — {chosen.done ? 'marked done' : (chosen.filled ? 'has content, not confirmed' : 'empty')}
+          <strong>{chosen.label}</strong> — {chosen.done ? 'marked done' : (chosen.auto ? 'checked automatically' : (chosen.filled ? 'has content, not confirmed' : 'empty'))}
         </div>
         <button className="btn" style={{fontSize:11,width:'100%',justifyContent:'center',marginBottom:8}}
           onClick={() => { flush(); setState(chosen.key, {done: !chosen.done}); }}>

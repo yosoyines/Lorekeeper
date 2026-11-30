@@ -832,8 +832,12 @@ ipcMain.handle('list-folder-images', async (event, subfolder) => {
 });
 
 // ── Open folder in Explorer ──────────────────────────────
+// path.resolve rather than path.join, so an ABSOLUTE path passes straight through while
+// a relative one still resolves under DATA_DIR. The SillyTavern export needs this: its
+// save dialog defaults into the companion folder but Ine can steer it anywhere, and the
+// folder worth opening afterwards is the one the file actually landed in.
 ipcMain.handle('open-folder', async (event, relPath) => {
-  const fullPath = relPath ? path.join(DATA_DIR, relPath) : DATA_DIR;
+  const fullPath = relPath ? path.resolve(DATA_DIR, relPath) : DATA_DIR;
   shell.openPath(fullPath);
 });
 
