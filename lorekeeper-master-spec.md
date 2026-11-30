@@ -1327,6 +1327,37 @@ All four gates were run against the real data file before and after, as sets: **
 
 ---
 
+## GitHub Sign-in by Device Flow
+
+**A *Connect GitHub* button beside the paste-a-token field.** Press it, the browser opens at `github.com/login/device`, Lorekeeper shows an eight-character code, and once it is approved the token arrives and is stored. Built session 51.
+
+**The paste-a-token field stays**, and is not a legacy path: an organisation account can block OAuth apps outright, and the token route is the proven one.
+
+### The OAuth App
+
+`GITHUB_CLIENT_ID` in `github-ipc.js`, registered against `yosoyines/Lorekeeper`. **There is no client secret** — GitHub does not issue one for this grant, because a desktop app cannot keep a secret, so the id is safe in a public repo. **Never add a secret beside it.**
+
+Two settings on the app's GitHub page that the code depends on:
+
+- **Enable Device Flow — on.** Opt-in per app, and without it every request fails with `device_flow_disabled`. That error has its own message naming the checkbox, because it is the step people miss.
+- **Expire user access tokens — OFF, deliberately.** With it on the access token expires after eight hours and a refresh token comes alongside it. **Lorekeeper stores one token and has no refresh handling**, so an expiring token would work for an afternoon and then fail a scheduled run overnight, silently — the exact failure the backup design exists to prevent. **If expiry is ever switched on, refresh must be built in the same change.** It is feasible: a device-flow token can be refreshed without the client secret.
+
+A **Redirect URI is required by the registration form** even though device flow never redirects. The repository's own URL is in that field and is never used.
+
+### Three decisions in the implementation
+
+- **The device code never reaches the renderer.** It is short-lived and single-use; the window only needs to know whether to keep polling. It lives in `pendingDevice` in the main process, and cancelling or restarting replaces it.
+- **The verification URL is opened from main**, using the address GitHub just returned. The renderer never supplies a URL, so this cannot quietly become a general open-anything channel. That is also why no `open-external` IPC was added.
+- **The renderer owns the polling loop; main does one request per call.** The window can then show progress and cancel. **The interval comes from each response and `slow_down` adds five seconds**, because GitHub rejects polling faster than the interval it hands out, and a fixed delay would eventually trip it.
+
+Success goes through the same validate-then-store path as `github-set-token`, so a token that does not work fails while someone is looking at the screen.
+
+### Verification
+
+All five UI states server-rendered: idle, asking, code-issued-with-browser-opened, code-issued-with-browser-not-opened, and error-with-retry-still-offered. The request plumbing was then checked against GitHub's live endpoint — first with a bogus client id, which returns structured JSON, and then with the real one, which **returned a genuine user code**. That last one is only possible if Device Flow is enabled on the app, so it confirms the registration as well as the code.
+
+---
+
 ## SillyTavern Import — fully verified, session 51
 
 **A card built by Lorekeeper imports into a real SillyTavern install, renders its portrait, and chats correctly — including from a non-PNG source portrait.** Two imports against a local ST at `127.0.0.1:8000`:

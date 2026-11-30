@@ -806,3 +806,15 @@ Checking which formats she has took one query. It should have been run when the 
 **Closed the same hour.** Ine exported Hijikata Toshizō, whose portraits are *all* `.webp`, and the avatar rendered in SillyTavern alongside his 12 tags, description and first message. The canvas re-encode works against a real import. Gabriel would not have done — he is queued for a rework and has a PNG going in — which is the sort of thing only she knows, and the reason to name several candidates rather than one.
 
 So the roadmap item is fully closed, and the thing that closed it was a format the roadmap never mentioned.
+
+### GitHub device flow
+
+Built and live in one sitting, because the roadmap entry had done the research: the endpoints, the polling rules, the `device_flow_disabled` trap and the no-client-secret design were all written down. **That is what a roadmap entry is for**, and it stands in contrast to the same file's SillyTavern and age-tool entries, which were reasoned without checking the data. The difference is that this one recorded facts about a system that does not change, and those stayed true.
+
+Two things the entry did not have, both found on the registration form:
+
+**A Redirect URI is required** even though device flow never redirects. Registration fails with "Callback URL can't be blank". The repository's own URL goes in and is never used.
+
+**"Expire user access tokens" is ticked by default**, and that one matters. It gives an eight-hour access token plus a refresh token. **Lorekeeper stores one token and has no refresh handling**, so leaving it on would have produced a connection that worked all afternoon and then failed a scheduled run overnight without saying why — the precise failure the whole backup design exists to prevent. Ine turned it off. The constant carries a comment saying refresh must be built in the same change if it is ever turned back on.
+
+**Worth noting as method:** after the id was set, one request to GitHub returned a real user code. That confirmed in a second what would otherwise have been a restart-and-see — and it confirmed her registration too, since a code cannot be issued unless Device Flow is enabled on the app. **A test that exercises the real service beats a test that exercises your model of it**, and for an unauthenticated endpoint it costs nothing. Nothing was approved; the code expired unused.
