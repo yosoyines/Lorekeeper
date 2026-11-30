@@ -31,10 +31,15 @@ const rclone = require('./rclone-backup');
 // GitHub does not issue one for this grant, because a desktop app cannot keep a
 // secret — so this id is safe in a public repo. Never add a secret beside it.
 //
-// Empty until Ine registers the app (Settings -> Developer settings -> OAuth Apps),
-// ticks "Enable Device Flow" on it, and pastes the id here. Everything below
-// degrades to a clear message while it is empty rather than failing obscurely.
-const GITHUB_CLIENT_ID = '';
+// Registered by Ine on 30 November 2026 against yosoyines/Lorekeeper, with
+// "Enable Device Flow" ticked and "Expire user access tokens" left OFF — the app
+// stores one token and has no refresh handling, so an expiring token would work
+// for an afternoon and then fail a scheduled run overnight, silently, which is the
+// exact failure the backup design exists to prevent. If expiry is ever turned on,
+// refresh must be built in the same change.
+//
+// The handlers below still degrade to a clear message if this is ever blanked.
+const GITHUB_CLIENT_ID = 'Ov23litkI53A2RKN06dC';
 
 function createGitHubBackup({ ipcMain, safeStorage, app, dataDir, writePrettyData, resourcesPath, vendorDir, shell }) {
 
