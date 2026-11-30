@@ -2268,9 +2268,18 @@ function buildCompanionExport(c, data) {
   });
   // Resolve inherited world/community banners rather than reading the field directly.
   const bannerId = resolveBannerId(c, data);
+  // lk_id is Lorekeeper's own per-intro key, used so a pill's state follows its intro
+  // through a reorder. It must never reach Saucepan. The top-level destructuring above
+  // does not reach inside starting_scenarios[], which is exactly how char_id leaked out
+  // of lorebook chapters for two sessions before session 49 — same shape, same fix here.
+  //
+  // `id` is NOT stripped: that one is Saucepan's, the site assigns it, and sending it
+  // back is how an edited intro is matched to the existing one.
+  const exportScenarios = (rest.starting_scenarios || []).map(({lk_id, ...sc}) => sc);
   // stripHighlights last, over the whole assembled object, so no field can be missed.
   return stripHighlights({
     ...rest,
+    starting_scenarios: exportScenarios,
     image: exportImage,
     portraits: exportPortraits,
     companion_profile_banner_image: bannerId ? {id: bannerId} : undefined,
@@ -4645,6 +4654,12 @@ function App() {
             }
           }
           char.tags = migrateTagArray(char.tags);
+          // Give every intro a Lorekeeper-only key so per-intro state survives a reorder.
+          // NOT the `id` field: that one is Saucepan's — the site assigns it and 71 of
+          // Ine's intros already carry one, while the ones she added here have none. Its
+          // id rides back out on export via ...rest, which is correct and must stay.
+          // lk_id is ours alone and is stripped from inside each intro on the way out.
+          (char.starting_scenarios||[]).forEach(sc => { if(!sc.lk_id) sc.lk_id = uuid(); });
         });
         // Repairs tag ids broken by the bad migration earlier in session 34. See TAG_ID_REPAIR.
         (d.worlds||[]).forEach(w => { w.tags = migrateTagArray(w.tags); });
@@ -10149,8 +10164,8 @@ function CharDetailPage({char,data,update,initialTab,exportChar,importJSON,setMo
                   </div>
                 ))}
               <div style={{display:'flex',gap:8,marginTop:8}}>
-                <button className="btn" onClick={()=>updChar(c=>{if(!c.starting_scenarios)c.starting_scenarios=[];c.starting_scenarios.push({title:'',message:''});})}><i className="ti ti-plus"></i>Add Scenario</button>
-                <button className="btn" onClick={()=>updChar(c=>{if(!c.starting_scenarios)c.starting_scenarios=[];c.starting_scenarios.push({title:'',message:'≠≠≠BLANK_SCENARIO≠≠≠'});})}><i className="ti ti-plus"></i>Blank Scenario</button>
+                <button className="btn" onClick={()=>updChar(c=>{if(!c.starting_scenarios)c.starting_scenarios=[];c.starting_scenarios.push({title:'',message:'',lk_id:uuid()});})}><i className="ti ti-plus"></i>Add Scenario</button>
+                <button className="btn" onClick={()=>updChar(c=>{if(!c.starting_scenarios)c.starting_scenarios=[];c.starting_scenarios.push({title:'',message:'≠≠≠BLANK_SCENARIO≠≠≠',lk_id:uuid()});})}><i className="ti ti-plus"></i>Blank Scenario</button>
               </div>
             </div>
           )}
