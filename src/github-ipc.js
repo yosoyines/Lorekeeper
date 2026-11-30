@@ -26,7 +26,17 @@ const rclone = require('./rclone-backup');
 // retiring the script. A second implementation for the unattended case is how
 // the old setup ended up with a panel reporting healthy pushes while the
 // scheduled run had been failing for days.
-function createGitHubBackup({ ipcMain, safeStorage, app, dataDir, writePrettyData, resourcesPath, vendorDir }) {
+// ── OAuth device flow ──────────────────────────────────────────────────────────
+// Lorekeeper's own OAuth App on GitHub. There is no client secret in device flow —
+// GitHub does not issue one for this grant, because a desktop app cannot keep a
+// secret — so this id is safe in a public repo. Never add a secret beside it.
+//
+// Empty until Ine registers the app (Settings -> Developer settings -> OAuth Apps),
+// ticks "Enable Device Flow" on it, and pastes the id here. Everything below
+// degrades to a clear message while it is empty rather than failing obscurely.
+const GITHUB_CLIENT_ID = '';
+
+function createGitHubBackup({ ipcMain, safeStorage, app, dataDir, writePrettyData, resourcesPath, vendorDir, shell }) {
 
   const stateDir = app.getPath('userData');
   const TOKEN_FILE = path.join(stateDir, 'github-token.bin');
@@ -315,6 +325,65 @@ function createGitHubBackup({ ipcMain, safeStorage, app, dataDir, writePrettyDat
     if (!stored.ok) return stored;
     writeState({ login: who.login, tokenExpiry: who.expiry || null });
     return { ok: true, login: who.login, name: who.name, expiry: who.expiry || null };
+  });
+
+  // The device code never goes to the renderer. It is short-lived and single-use,
+  // and the window has no reason to hold it — it only needs to know whether to keep
+  // polling. Cancelling or starting again replaces it.
+  let pendingDevice = null;
+
+  ipcMain.handle('github-device-start', async () => {
+    if (!GITHUB_CLIENT_ID) {
+      return { ok: false, error: 'No OAuth client id is set in this build, so Connect cannot run. Paste a token instead.' };
+    }
+    if (!safeStorage.isEncryptionAvailable()) {
+      return { ok: false, error: 'This machine cannot encrypt stored secrets, so the token could not be saved afterwards.' };
+    }
+    const r = await gh.deviceStart(GITHUB_CLIENT_ID, 'repo');
+    if (!r.ok) { pendingDevice = null; return r; }
+    pendingDevice = { code: r.deviceCode, startedAt: Date.now(), expiresIn: r.expiresIn };
+    // Opened here rather than from the renderer, using the address GitHub just
+    // returned. The window never supplies a URL, so this cannot become a general
+    // "open anything" channel by accident.
+    let opened = false;
+    try { if (shell && r.verificationUri) { shell.openExternal(r.verificationUri); opened = true; } } catch (err) { opened = false; }
+    return {
+      ok: true,
+      userCode: r.userCode,
+      verificationUri: r.verificationUri,
+      expiresIn: r.expiresIn,
+      interval: r.interval,
+      opened: opened
+    };
+  });
+
+  // One request per call. The renderer owns the loop so it can show progress and
+  // stop on demand; main owns the code and the storing.
+  ipcMain.handle('github-device-poll', async () => {
+    if (!pendingDevice) return { ok: false, error: 'Nothing is waiting to be connected.' };
+    if (Date.now() - pendingDevice.startedAt > (pendingDevice.expiresIn + 30) * 1000) {
+      pendingDevice = null;
+      return { ok: false, expired: true, error: 'The code expired. Start again for a fresh one.' };
+    }
+    const r = await gh.devicePoll(GITHUB_CLIENT_ID, pendingDevice.code);
+    if (r.pending) return { pending: true };
+    if (r.slowDown) return { slowDown: true, interval: r.interval || null };
+    if (!r.ok) { pendingDevice = null; return r; }
+
+    pendingDevice = null;
+    // Same validate-then-store path as github-set-token, deliberately. A token that
+    // does not work should fail while someone is looking at the screen.
+    const who = await gh.getUser(r.token);
+    if (!who.ok) return { ok: false, error: who.error };
+    const stored = writeToken(r.token);
+    if (!stored.ok) return stored;
+    writeState({ login: who.login, tokenExpiry: who.expiry || null });
+    return { ok: true, login: who.login, name: who.name, expiry: who.expiry || null };
+  });
+
+  ipcMain.handle('github-device-cancel', async () => {
+    pendingDevice = null;
+    return { ok: true };
   });
 
   ipcMain.handle('github-clear-token', async () => {

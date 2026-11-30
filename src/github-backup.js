@@ -118,6 +118,98 @@ function apiRequest(token, method, apiPath, body) {
   });
 }
 
+// ── OAuth device flow ──────────────────────────────────────────────────────────
+// Device flow talks to github.com, not api.github.com, and carries no token — it
+// is how a token is obtained in the first place. So it cannot reuse apiRequest,
+// which hardcodes the API host and an Authorization header.
+//
+// There is no client secret. That is the design of device flow, not a shortcut:
+// a desktop app cannot keep a secret, so GitHub does not issue one for this grant
+// and the client id is safe to ship. Never add a secret here.
+function oauthRequest(oauthPath, body) {
+  return new Promise((resolve, reject) => {
+    const payload = Buffer.from(JSON.stringify(body), 'utf-8');
+    const req = https.request({
+      hostname: 'github.com',
+      path: oauthPath,
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',   // without this GitHub replies form-encoded
+        'Content-Type': 'application/json',
+        'Content-Length': payload.length,
+        'User-Agent': USER_AGENT
+      },
+      timeout: 30000
+    }, (res) => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf-8');
+        let json = null;
+        try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
+        resolve({ status: res.statusCode, json: json, text: text });
+      });
+    });
+    req.on('timeout', () => { req.destroy(new Error('The request to GitHub timed out.')); });
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
+  });
+}
+
+// Step one: ask GitHub for a user code. Returns the code to read out, the page to
+// visit, how long it lasts and how often we are allowed to poll.
+async function deviceStart(clientId, scope) {
+  let res;
+  try {
+    res = await oauthRequest('/login/device/code', { client_id: clientId, scope: scope || 'repo' });
+  } catch (err) {
+    return { ok: false, error: 'Could not reach GitHub: ' + (err.message || String(err)) };
+  }
+  const j = res.json || {};
+  // The one failure worth naming precisely: Device Flow is opt-in per OAuth App and
+  // the checkbox is easy to miss, so the generic "request failed" would send someone
+  // hunting through the wrong settings.
+  if (j.error === 'device_flow_disabled') {
+    return { ok: false, error: 'This OAuth App does not have Device Flow enabled. On its page at GitHub, tick "Enable Device Flow" and save, then try again.' };
+  }
+  if (j.error || !j.device_code) {
+    return { ok: false, error: j.error_description || j.error || ('GitHub returned ' + res.status + '.') };
+  }
+  return {
+    ok: true,
+    deviceCode: j.device_code,
+    userCode: j.user_code,
+    verificationUri: j.verification_uri,
+    expiresIn: j.expires_in || 900,
+    interval: j.interval || 5
+  };
+}
+
+// Step two, called repeatedly until the person finishes in the browser.
+// Returns one of: {ok:true, token}, {pending:true}, {slowDown:true}, or an error.
+async function devicePoll(clientId, deviceCode) {
+  let res;
+  try {
+    res = await oauthRequest('/login/oauth/access_token', {
+      client_id: clientId,
+      device_code: deviceCode,
+      grant_type: 'urn:ietf:params:oauth:grant-type:device_code'
+    });
+  } catch (err) {
+    // A dropped connection mid-poll is not a failed authorisation. Treat it as
+    // pending so a flaky minute does not throw away a code that is still valid.
+    return { pending: true };
+  }
+  const j = res.json || {};
+  if (j.access_token) return { ok: true, token: j.access_token };
+  if (j.error === 'authorization_pending') return { pending: true };
+  if (j.error === 'slow_down') return { slowDown: true, interval: j.interval || null };
+  if (j.error === 'expired_token') return { ok: false, expired: true, error: 'The code expired. Start again for a fresh one.' };
+  if (j.error === 'access_denied') return { ok: false, denied: true, error: 'The request was declined in the browser.' };
+  return { ok: false, error: j.error_description || j.error || ('GitHub returned ' + res.status + '.') };
+}
+
 // Turns an API failure into something a person can act on. A backup that fails
 // uninformatively is barely better than one that fails silently, which is the
 // whole lesson of Stage 2.
@@ -493,6 +585,8 @@ function mirrorToFolder(dataDir, destDir) {
 }
 
 module.exports = {
+  deviceStart,
+  devicePoll,
   parseRepo,
   mirrorToFolder,
   gitBlobSha,

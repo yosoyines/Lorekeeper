@@ -232,7 +232,7 @@ async function writePrettyData() {
 // Register the GitHub backup handlers. Placed here rather than at the top because
 // the sync needs writePrettyData: the live data file is a single enormous line, so
 // what actually gets committed is the pretty-printed copy.
-const githubBackup = createGitHubBackup({ ipcMain, safeStorage, app, dataDir: DATA_DIR, writePrettyData,
+const githubBackup = createGitHubBackup({ ipcMain, safeStorage, app, shell, dataDir: DATA_DIR, writePrettyData,
   // Where electron-builder puts extraResources in a packaged build. In dev it points
   // inside node_modules/electron, where no bundled rclone exists, so the resolver
   // falls through to any rclone on PATH - which is what makes this testable before

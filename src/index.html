@@ -12973,11 +12973,19 @@ function ThemeGenerator({settings, update}) {
 // would be pushed to GitHub and stay recoverable from history permanently.
 const GH_INPUT = {background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text)',padding:'7px 10px',borderRadius:'var(--r)',fontSize:12,outline:'none',width:'100%',fontFamily:'monospace'};
 const GH_NOTE  = {fontSize:11,color:'var(--text3)',marginTop:6,lineHeight:1.5};
+const GH_DEVICE = {background:'var(--bg3)',border:'1px solid var(--accent2)',borderRadius:'var(--r)',padding:'12px 14px'};
+const GH_CODE   = {fontFamily:'ui-monospace,Menlo,Consolas,monospace',fontSize:22,letterSpacing:'0.18em',fontWeight:700,color:'var(--accent)',textAlign:'center',padding:'8px 0'};
+const GH_OR     = {fontSize:10,color:'var(--text3)',textTransform:'uppercase',letterSpacing:'0.08em',margin:'14px 0 8px'};
 
 function GitHubSetup({settings, setBackupPath}) {
   const [status, setStatus] = React.useState(null);
   const [token, setToken]   = React.useState('');
   const [busy, setBusy]     = React.useState(false);
+  // Device flow. `device` holds what the person has to read off the screen; the
+  // device code itself stays in the main process and never comes here.
+  const [device, setDevice]     = React.useState(null);
+  const [deviceMsg, setDeviceMsg] = React.useState(null);
+  const pollRef = React.useRef(null);
   const [msg, setMsg]       = React.useState(null);
   const [repos, setRepos]   = React.useState(null);
   const [check, setCheck]   = React.useState(null);
@@ -13008,7 +13016,49 @@ function GitHubSetup({settings, setBackupPath}) {
     }).catch(e => { setBusy(false); setMsg({ok:false, text:String(e)}); });
   };
 
+  // The renderer owns the polling loop so it can be stopped and can show progress;
+  // main owns the code and does one request per call. GitHub rejects polling faster
+  // than the interval it gives, and answers slow_down if you do, so the interval is
+  // read from the response every time rather than fixed here.
+  const stopPolling = () => {
+    if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null; }
+  };
+
+  React.useEffect(() => stopPolling, []);
+
+  const pollOnce = (seconds) => {
+    pollRef.current = setTimeout(() => {
+      window.lorekeeper.githubDevicePoll().then(r => {
+        if (r.pending) { pollOnce(seconds); return; }
+        if (r.slowDown) { pollOnce((r.interval || seconds) + 5); return; }
+        stopPolling();
+        setDevice(null);
+        if (r.ok) { setDeviceMsg({ok:true, text:'Connected as ' + r.login + '.'}); refresh(); loadRepos(); }
+        else setDeviceMsg({ok:false, text:r.error});
+      }).catch(e => { stopPolling(); setDevice(null); setDeviceMsg({ok:false, text:String(e)}); });
+    }, Math.max(1, seconds) * 1000);
+  };
+
+  const startDevice = () => {
+    setDeviceMsg(null);
+    setDevice('starting');
+    window.lorekeeper.githubDeviceStart().then(r => {
+      if (!r.ok) { setDevice(null); setDeviceMsg({ok:false, text:r.error}); return; }
+      setDevice(r);
+      pollOnce(r.interval || 5);
+    }).catch(e => { setDevice(null); setDeviceMsg({ok:false, text:String(e)}); });
+  };
+
+  const cancelDevice = () => {
+    stopPolling();
+    setDevice(null);
+    setDeviceMsg(null);
+    window.lorekeeper.githubDeviceCancel().catch(() => {});
+  };
+
   const disconnect = () => {
+    stopPolling();
+    setDevice(null); setDeviceMsg(null);
     window.lorekeeper.githubClearToken().then(() => {
       setRepos(null); setCheck(null); setMsg(null); refresh();
     }).catch(() => {});
@@ -13044,7 +13094,43 @@ function GitHubSetup({settings, setBackupPath}) {
       <div style={GH_NOTE}>The token is stored encrypted, outside the folder that gets backed up.</div>
     </div>;
   } else {
+    // Device flow first, pasting second. The paste path stays because an org
+    // account can block OAuth apps outright, and because it is the proven one.
+    let deviceNode;
+    if (device === 'starting') {
+      deviceNode = <div style={GH_NOTE}>Asking GitHub for a code…</div>;
+    } else if (device) {
+      deviceNode = <div style={GH_DEVICE}>
+        <div style={{fontSize:11,color:'var(--text2)',marginBottom:8}}>
+          {device.opened
+            ? 'GitHub has opened in your browser. Enter this code there:'
+            : 'Open github.com/login/device in your browser and enter this code:'}
+        </div>
+        <div style={GH_CODE}>{device.userCode}</div>
+        <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginTop:10}}>
+          <button className="btn" style={{fontSize:11}} onClick={()=>navigator.clipboard.writeText(device.userCode)}>
+            <i className="ti ti-copy"></i>Copy code
+          </button>
+          <button className="btn" style={{fontSize:11}} onClick={cancelDevice}>Cancel</button>
+          <span style={{fontSize:11,color:'var(--text3)'}}>Waiting for you to finish in the browser…</span>
+        </div>
+        <div style={GH_NOTE}>The code lasts about {Math.round((device.expiresIn||900)/60)} minutes. Nothing is stored until you approve it there.</div>
+      </div>;
+    } else {
+      deviceNode = <div>
+        <button className="btn primary" style={{fontSize:12}} onClick={startDevice}>
+          <i className="ti ti-brand-github"></i>Connect GitHub
+        </button>
+        <div style={GH_NOTE}>Opens GitHub in your browser and asks you to approve Lorekeeper. No token to create or paste.</div>
+      </div>;
+    }
+
     tokenNode = <div>
+      {deviceNode}
+      {deviceMsg && <div style={{fontSize:11,marginTop:8,color: deviceMsg.ok ? 'var(--green, #4ade80)' : 'var(--amber)'}}>{deviceMsg.text}</div>}
+
+      <div style={GH_OR}>or paste a token</div>
+
       <div style={{display:'flex',gap:8}}>
         <input type="password" value={token} onChange={e=>setToken(e.target.value)}
           placeholder="github_pat_..." style={GH_INPUT} autoComplete="off" spellCheck="false"/>
