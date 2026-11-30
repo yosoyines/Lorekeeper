@@ -3550,7 +3550,13 @@ function reworkChecks(c) {
 
 // True when every field is present — the condition for allowing draft -> ready.
 function charIsComplete(c) {
-  return CHAR_CHECKS.every(function (f) { return !!f[1](c); });
+  // Every pill green, not every field non-empty. Occupancy is what let Rhett Norris
+  // carry a "ready to post" badge with ten fields nobody had confirmed -- a template
+  // had filled them, which is precisely the case the third state exists for.
+  //
+  // Strict on purpose: a character is ready when Ine has said each part is finished,
+  // and nothing else can know that.
+  return charPills(c).every(function (p) { return !!p.done; });
 }
 
 // ── Field states: grey, amber, green ───────────────────────────────────────────
@@ -4443,15 +4449,11 @@ async function callAI(data, systemPrompt, messages, maxTokens, opts) {
 }
 
 // Required fields before a character can be published.
-function progressMissing(c) {
-  const m = [];
-  CHAR_CHECKS.forEach(function (f) {
-    if (f[1](c)) return;
-    // Tag count is the one case where the number is more useful than the label.
-    m.push(f[0] === "tags" ? "tags (" + (c.tags||[]).length + "/5)" : f[0]);
-  });
-  return m;
-}
+// progressMissing() lived here and was removed in session 51. It listed the fields
+// that were EMPTY, and every caller used that as "what is left to do" — which is the
+// occupancy-for-completeness mistake the field-state pills exist to fix. It is gone
+// rather than deprecated because a dead function encoding a disproven idea is how the
+// idea comes back. Use charPills(c).filter(p => !p.done).
 
 function dueLabel(days, dueStr) {
   if(days<=0) return ' is scheduled for today';
@@ -8609,7 +8611,7 @@ function InProgressPanel({data, setSelectedChar}) {
   // than the five most actionable.
   const scored = data.characters
     .filter(c => c.status !== 'posted')
-    .map(c => ({c, gaps: progressMissing(c).length}));
+    .map(c => ({c, gaps: charPills(c).filter(p => !p.done).length}));
   if (scored.length === 0) return null;
 
   // Two separate groups rather than one sorted list: drafts are work to finish,
@@ -8675,7 +8677,11 @@ function InProgressPanel({data, setSelectedChar}) {
 
 function InProgressRow({c, data, setSelectedChar}) {
   const world = data.worlds.find(w => w.id === c.world_id);
-  const missing = progressMissing(c);
+  // Anything not green is outstanding. Reasons print beneath, which is what turns this
+  // row into the note Ine used to keep for that character in a separate file.
+  const pills = charPills(c);
+  const outstanding = pills.filter(p => !p.done);
+  const reasons = outstanding.filter(p => p.why);
   const open = () => setSelectedChar(c);
   const hoverOn = e => e.currentTarget.style.borderColor = 'var(--accent2)';
   const hoverOff = e => e.currentTarget.style.borderColor = 'var(--border)';
@@ -8688,10 +8694,17 @@ function InProgressRow({c, data, setSelectedChar}) {
       <div style={{flex:1,minWidth:0}}>
         <div style={{fontSize:13,fontWeight:600,color:'var(--text)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{c.display_name||c.name}{c.short_description&&<span style={{fontWeight:400,color:'var(--text3)'}}> · {c.short_description}</span>}</div>
         <div style={{fontSize:11,color:'var(--text3)',marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{world?.name||'No world'}{c.schedule_dates?.length>0?' · '+c.schedule_dates[0]:' · unscheduled'}</div>
-        {missing.length>0&&<div style={{display:'flex',flexWrap:'wrap',gap:3,marginTop:5}}>
-          {missing.map(m => <span key={m} style={{fontSize:9,padding:'1px 5px',borderRadius:3,background:'rgba(251,191,36,0.12)',color:'var(--amber)',border:'1px solid rgba(251,191,36,0.25)'}}>{m}</span>)}
+        {outstanding.length>0&&<div style={{display:'flex',flexWrap:'wrap',gap:3,marginTop:5}}>
+          {outstanding.map(p => <span key={p.key} title={p.why||''} className={'fpill '+pillState(p)} style={{fontSize:9,cursor:'default'}}>
+            {p.label}{p.why?<i className="fpill-why"></i>:null}
+          </span>)}
         </div>}
-        {missing.length===0&&<div style={{marginTop:5}}><span style={{fontSize:9,padding:'1px 5px',borderRadius:3,background:'rgba(110,231,183,0.12)',color:'#6ee7b7',border:'1px solid rgba(110,231,183,0.25)'}}>✓ ready to post</span></div>}
+        {reasons.length>0&&<div style={{fontSize:10,color:'var(--text3)',marginTop:4,lineHeight:1.5}}>
+          {reasons.map(p => <div key={p.key} style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
+            <span style={{color:'var(--amber)'}}>{p.label}</span> {'\u2014'} {p.why}
+          </div>)}
+        </div>}
+        {outstanding.length===0&&<div style={{marginTop:5}}><span style={{fontSize:9,padding:'1px 5px',borderRadius:3,background:'rgba(110,231,183,0.12)',color:'#6ee7b7',border:'1px solid rgba(110,231,183,0.25)'}}>✓ ready to post</span></div>}
       </div>
       <span className={`status-badge status-${c.status||'draft'}`} style={{alignSelf:'flex-start',flexShrink:0,marginTop:2}}>{c.status||'draft'}</span>
     </div>
@@ -10444,7 +10457,7 @@ function CharDetailPage({char,data,update,initialTab,exportChar,importJSON,setMo
                 // Ready means ready to post. Allowing it with fields still missing is how a
                 // draft ended up displaying "ready to post" on the dashboard.
                 if((newStatus==='ready'||newStatus==='posted')&&!charIsComplete(charData)){
-                  setModal({type:'incomplete-status',target:newStatus,missing:progressMissing(charData),charId:charData.id});
+                  setModal({type:'incomplete-status',target:newStatus,missing:charPills(charData).filter(p=>!p.done).map(p=>p.why?p.label+' — '+p.why:p.label),charId:charData.id});
                   return;
                 }
                 update(d=>{const c=d.characters.find(x=>x.id===charData.id);if(!c)return;
@@ -14334,6 +14347,22 @@ function CharPills({charData, updChar}) {
     if (Object.keys(e).length) c.field_state[key] = e; else delete c.field_state[key];
   });
 
+  // Eighty characters existed before this feature and most are finished. Marking each
+  // of fifteen pills by hand is roughly twelve hundred clicks, so the backlog gets one
+  // button. It is still her assertion, not an inference from status.
+  const markAll = () => updChar(c => {
+    if (!c.field_state) c.field_state = {};
+    charPills(c).forEach(p => {
+      c.field_state[p.key] = Object.assign({}, c.field_state[p.key] || {}, {done: true});
+    });
+  });
+  // Reasons survive a clear. They are notes, and losing them to a mis-click would lose
+  // the half of this that was never a checkbox.
+  const clearAll = () => updChar(c => {
+    const st = c.field_state || {};
+    Object.keys(st).forEach(k => { delete st[k].done; if (!st[k].why) delete st[k]; });
+  });
+
   const n = {grey:0, amber:0, green:0};
   pills.forEach(p => n[pillState(p)]++);
 
@@ -14342,6 +14371,12 @@ function CharPills({charData, updChar}) {
       <label style={{fontSize:10}}>Progress <span style={{color:'var(--text3)',fontWeight:'normal',textTransform:'none',letterSpacing:0}}>
         ({n.green} done · {n.amber} unconfirmed · {n.grey} empty)
       </span></label>
+      <div style={{display:'flex',gap:4,margin:'6px 0 0'}}>
+        <button className="btn" style={{fontSize:10,padding:'2px 7px'}} onClick={markAll}>
+          <i className="ti ti-checks"></i>All done
+        </button>
+        {n.green>0&&<button className="btn" style={{fontSize:10,padding:'2px 7px'}} onClick={clearAll}>Clear</button>}
+      </div>
       <div className="pill-strip" style={{marginTop:6}}>
         {pills.map(p => (
           <span key={p.key} className={'fpill ' + pillState(p) + (sel === p.key ? ' sel' : '')}
