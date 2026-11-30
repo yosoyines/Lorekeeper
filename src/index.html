@@ -2262,6 +2262,15 @@ function buildCompanionExport(c, data) {
   });
 }
 
+// private -> draft (grey), unlisted -> ready (amber), public -> posted (green).
+// Four call sites carried this as an inline two-way ternary, so "unlisted" rendered
+// with the private styling in all four. One function is what stops a fifth drifting.
+function accessBadgeClass(al){
+  if(al==='public') return 'posted';
+  if(al==='unlisted') return 'ready';
+  return 'draft';
+}
+
 function buildLoreExport(l) {
   const {world_id, lorebook_filename, image_data, image_relpath, site_last_synced_at,
          export_filename, collaboration_type, status, ...rest} = l;
@@ -2276,6 +2285,10 @@ function buildLoreExport(l) {
     // Saucepan requires selected_chapter_index on import.
     selected_chapter_index: l.selected_chapter_index ?? 0,
     // Derive fresh from access_level; the stored value can be stale.
+    // Unlisted falls to 'private' here deliberately. collaboration_type governs who may
+    // contribute, not who can see it, and no Saucepan export of an unlisted lorebook has
+    // been seen to say what it should carry. Private is the conservative guess; if an
+    // export ever shows otherwise, this is the one line to change.
     collaboration_type: l.access_level === 'public' ? 'public' : 'private'
   });
 }
@@ -4631,7 +4644,10 @@ function App() {
   const assignChar = (worldId) => {
     const obj = modal.obj;
     const wid = worldId==='__none__' ? null : worldId;
-    const status = obj.access_level === 'public' ? 'posted' : 'draft';
+    // An unlisted companion is live on Saucepan, just not browsable, so it imports as
+    // posted. Reading 'public' as publication is the same mistake the Site Checklist
+    // made with lorebooks (session 50) — access_level is visibility, three-valued.
+    const status = obj.access_level && obj.access_level !== 'private' ? 'posted' : 'draft';
     const portraits = obj.portraits || [];
     const image = obj.image || null;
     update(d => {
@@ -4655,7 +4671,7 @@ function App() {
       const idx = d.characters.findIndex(c=>c.id===obj.id);
       if(idx===-1) return;
       const existing = d.characters[idx];
-      d.characters[idx] = { ...existing, name:obj.name||existing.name, display_name:obj.display_name||existing.display_name, short_description:obj.short_description||existing.short_description, full_description:obj.full_description||existing.full_description, card:obj.card||existing.card, example_dialogue:obj.example_dialogue||existing.example_dialogue, tags:obj.tags||existing.tags, fandom_tags:obj.fandom_tags||existing.fandom_tags, sus:obj.sus!==undefined?obj.sus:existing.sus, very_sus:obj.very_sus!==undefined?obj.very_sus:existing.very_sus, starting_scenarios:obj.starting_scenarios||existing.starting_scenarios, formatting_instructions:obj.formatting_instructions||existing.formatting_instructions, advanced_prompt:obj.advanced_prompt||existing.advanced_prompt, access_level:obj.access_level||existing.access_level, status:obj.access_level==='public'?'posted':existing.status, open_definition:obj.open_definition!==undefined?obj.open_definition:existing.open_definition, external_model_policy:obj.external_model_policy||existing.external_model_policy, group_chat_policy:obj.group_chat_policy!==undefined?obj.group_chat_policy:existing.group_chat_policy, soundcloud_url:obj.soundcloud_url!==undefined?obj.soundcloud_url:existing.soundcloud_url, hidden_fields:obj.hidden_fields!==undefined?obj.hidden_fields:existing.hidden_fields, locked_starting_message:obj.locked_starting_message!==undefined?obj.locked_starting_message:existing.locked_starting_message, unlocked_portraits:obj.unlocked_portraits!==undefined?obj.unlocked_portraits:existing.unlocked_portraits, hide_on_owner_profile:obj.hide_on_owner_profile!==undefined?obj.hide_on_owner_profile:existing.hide_on_owner_profile, suppress_companion_profile_banner:obj.suppress_companion_profile_banner!==undefined?obj.suppress_companion_profile_banner:existing.suppress_companion_profile_banner, preserve_existing_chats:obj.preserve_existing_chats!==undefined?obj.preserve_existing_chats:existing.preserve_existing_chats, updated_at:now(), voice_catalog_id:obj.voice_catalog_id!==undefined?obj.voice_catalog_id:existing.voice_catalog_id, portraits:obj.portraits||existing.portraits };
+      d.characters[idx] = { ...existing, name:obj.name||existing.name, display_name:obj.display_name||existing.display_name, short_description:obj.short_description||existing.short_description, full_description:obj.full_description||existing.full_description, card:obj.card||existing.card, example_dialogue:obj.example_dialogue||existing.example_dialogue, tags:obj.tags||existing.tags, fandom_tags:obj.fandom_tags||existing.fandom_tags, sus:obj.sus!==undefined?obj.sus:existing.sus, very_sus:obj.very_sus!==undefined?obj.very_sus:existing.very_sus, starting_scenarios:obj.starting_scenarios||existing.starting_scenarios, formatting_instructions:obj.formatting_instructions||existing.formatting_instructions, advanced_prompt:obj.advanced_prompt||existing.advanced_prompt, access_level:obj.access_level||existing.access_level, status:obj.access_level&&obj.access_level!=='private'?'posted':existing.status, open_definition:obj.open_definition!==undefined?obj.open_definition:existing.open_definition, external_model_policy:obj.external_model_policy||existing.external_model_policy, group_chat_policy:obj.group_chat_policy!==undefined?obj.group_chat_policy:existing.group_chat_policy, soundcloud_url:obj.soundcloud_url!==undefined?obj.soundcloud_url:existing.soundcloud_url, hidden_fields:obj.hidden_fields!==undefined?obj.hidden_fields:existing.hidden_fields, locked_starting_message:obj.locked_starting_message!==undefined?obj.locked_starting_message:existing.locked_starting_message, unlocked_portraits:obj.unlocked_portraits!==undefined?obj.unlocked_portraits:existing.unlocked_portraits, hide_on_owner_profile:obj.hide_on_owner_profile!==undefined?obj.hide_on_owner_profile:existing.hide_on_owner_profile, suppress_companion_profile_banner:obj.suppress_companion_profile_banner!==undefined?obj.suppress_companion_profile_banner:existing.suppress_companion_profile_banner, preserve_existing_chats:obj.preserve_existing_chats!==undefined?obj.preserve_existing_chats:existing.preserve_existing_chats, updated_at:now(), voice_catalog_id:obj.voice_catalog_id!==undefined?obj.voice_catalog_id:existing.voice_catalog_id, portraits:obj.portraits||existing.portraits };
       // auto-link to any collections that reference this character's ID
       const char = d.characters[idx];
       d.collections.forEach(coll => {
@@ -4802,8 +4818,11 @@ function App() {
 
   const exportWorldPlatformZip = async (world) => {
     const wChars = data.characters.filter(c => c.world_id === world.id && c.status === 'posted');
-    const wLores = data.lorebooks.filter(l => l.world_id === world.id && l.access_level === 'public');
-    const wColls = data.collections.filter(c => c.world_id === world.id && c.access_level === 'public');
+    // Not-private rather than public: an unlisted lorebook or collection is on the site
+    // and is re-uploadable, so excluding it would make the bundle incomplete. access_level
+    // travels with the export, so an unlisted item stays unlisted on the way back up.
+    const wLores = data.lorebooks.filter(l => l.world_id === world.id && l.access_level && l.access_level !== 'private');
+    const wColls = data.collections.filter(c => c.world_id === world.id && c.access_level && c.access_level !== 'private');
     if (wChars.length === 0 && wLores.length === 0 && wColls.length === 0) {
       alert("Nothing to export: no posted characters, public lorebooks, or public collections in this world.");
       return;
@@ -8219,7 +8238,11 @@ function SiteChecklistPanel({data, openChar, openLore, openColl}) {
     const world=data.worlds.find(w=>w.id===l.world_id);
     pending.push({key:'sl-'+l.id,type:'lorebook',id:l.id,thumb:null,thumbIcon:'ti-book',thumbColor:'var(--amber)',name:l.name,sub:world?.name||'Standalone',onClick:()=>openLore(l,'export')});
   });
-  data.collections.filter(c=>(c.has_been_public||c.access_level==='public')&&(!c.site_last_synced_at||c.updated_at>c.site_last_synced_at)).forEach(c=>{
+  // has_been_public dropped: it is set on 22 records and every one of them is already
+  // public, so it never changed this filter's outcome. Nothing in the app assigns it.
+  // Collections have no status field, so not-private is the honest publication test here
+  // — unlike lorebooks, a collection has no companion pulling it in while private.
+  data.collections.filter(c=>c.access_level&&c.access_level!=='private'&&(!c.site_last_synced_at||c.updated_at>c.site_last_synced_at)).forEach(c=>{
     const world=data.worlds.find(w=>w.id===c.world_id);
     pending.push({key:'sc2-'+c.id,type:'collection',id:c.id,thumb:null,thumbIcon:'ti-folders',thumbColor:'var(--accent)',name:c.name,sub:world?.name||'Standalone',onClick:()=>openColl(c,'export')});
   });
@@ -8711,7 +8734,7 @@ function DashboardPage({calCells,calYear,calMonth,today,selDay,setSelDay,charsOn
             });
             // Collections: only flag if public or has been public
             data.collections.forEach(col=>{
-              const isPublished=col.access_level==='public'||col.has_been_public;
+              const isPublished=!!col.access_level&&col.access_level!=='private';
               if(!isPublished) return;
               const world=data.worlds.find(w=>w.id===col.world_id);
               const issues=[];
@@ -8898,7 +8921,7 @@ function WorldDetailPage({world,tab,setTab,worldChars,worldLores,worldColls,worl
                 <div className="char-card-body">
                   <div className="char-name">{l.name}</div>
                   <div className="char-tags">
-                    <span className={"status-badge status-"+(l.access_level==='public'?'posted':'draft')}>{l.access_level||'private'}</span>
+                    <span className={"status-badge status-"+accessBadgeClass(l.access_level)}>{l.access_level||'private'}</span>
                     <span className="tag" style={{color:'var(--text3)'}}>{(l.content||[]).length} ch.</span>
                     {(l.tags||[]).slice(0,3).map(t=><span key={t} className="tag">{t}</span>)}
                   </div>
@@ -9253,7 +9276,7 @@ function LorePage({lorebook,data,update,exportLore,initialTab,importJSON,setModa
             <h4>Quick Info</h4>
             {world&&<div className="info-row"><span className="label">World</span><span className="value">{world.emoji?world.emoji+' ':''}{world.name}</span></div>}
             <div className="info-row"><span className="label">Status</span><span className={"status-badge status-"+(lore.status||'draft')}>{lore.status||'draft'}</span></div>
-            <div className="info-row"><span className="label">Access</span><span className={"status-badge status-"+(lore.access_level==='public'?'posted':'draft')}>{lore.access_level||'private'}</span></div>
+            <div className="info-row"><span className="label">Access</span><span className={"status-badge status-"+accessBadgeClass(lore.access_level)}>{lore.access_level||'private'}</span></div>
             <div className="info-row"><span className="label">Chapters</span><span className="value">{(lore.content||[]).length}</span></div>
             <div className="info-row"><span className="label">Updated</span><span className="value">{lore.updated_at?lore.updated_at.split('T')[0]:'—'}</span></div>
           </div>
@@ -9421,6 +9444,7 @@ function LoreSettingsTab({lore, updLore, data, onBack, update, setModal}) {
           <label>Access Level</label>
           <select value={lore.access_level||'private'} onChange={e=>updLore(l=>{l.access_level=e.target.value;})}>
             <option value="private">Private</option>
+            <option value="unlisted">Unlisted</option>
             <option value="public">Public</option>
           </select>
         </div>
@@ -9491,7 +9515,7 @@ function AllLorebooksPage({data,update,exportLore,openLore}) {
                   {w?<span>{w.emoji?w.emoji+' ':''}{w.name}</span>:<span style={{color:'var(--accent)',fontSize:11}}>Standalone</span>}
                 </div>
                 <div className="char-tags">
-                  <span className={"status-badge status-"+(l.access_level==='public'?'posted':'draft')}>{l.access_level||'private'}</span>
+                  <span className={"status-badge status-"+accessBadgeClass(l.access_level)}>{l.access_level||'private'}</span>
                   <span className="tag" style={{color:'var(--text3)'}}>{(l.content||[]).length} ch.</span>
                   {(l.tags||[]).slice(0,3).map(t=><span key={t} className="tag">{t}</span>)}
                 </div>
@@ -10512,7 +10536,7 @@ function CollPage({coll,data,update,exportColl,initialTab,importJSON,openChar,se
             <h4>Quick Info</h4>
             {world&&<div className="info-row"><span className="label">World</span><span className="value">{world.emoji?world.emoji+' ':''}{world.name}</span></div>}
             <div className="info-row"><span className="label">Characters</span><span className="value">{charCount}</span></div>
-            <div className="info-row"><span className="label">Access</span><span className={"status-badge status-"+(col.access_level==='public'?'posted':'draft')}>{col.access_level||'private'}</span></div>
+            <div className="info-row"><span className="label">Access</span><span className={"status-badge status-"+accessBadgeClass(col.access_level)}>{col.access_level||'private'}</span></div>
           </div>
           {(col.tags||[]).length>0&&<div className="info-card"><h4>Tags</h4><div className="char-tags">{col.tags.map(t=><span key={t} className="tag">{t}</span>)}</div></div>}
         </div>
@@ -10552,6 +10576,7 @@ function CollSettingsTab({col,setCol,data,world,update,openChar,setModal,onBack}
           <label>Access Level</label>
           <select value={col.access_level||'private'} onChange={e=>setCol(c=>{c.access_level=e.target.value;})}>
             <option value="private">Private</option>
+            <option value="unlisted">Unlisted</option>
             <option value="public">Public</option>
           </select>
           <label style={{display:'flex',alignItems:'center',gap:8,fontSize:13,color:'var(--text2)',cursor:'pointer',fontWeight:'normal',textTransform:'none',letterSpacing:0,marginTop:10}}>
@@ -12194,7 +12219,8 @@ function BatchImportPage({data,update,importJSON,exportAll}) {
         if(!wid) return;
         const worldId = wid==='__none__' ? null : wid;
         const obj=item.jsonData;
-        const status=obj.access_level==='public'?'posted':'draft';
+        // Same three-valued reading as the single-item importer above.
+        const status=obj.access_level&&obj.access_level!=='private'?'posted':'draft';
         // Build portrait list from JSON, then match image files by normalized name
         // Normalize: lowercase, collapse spaces+underscores to _, strip parens
         const normName=n=>(n||'').toLowerCase().replace(/[()]/g,'').replace(/[\s_]+/g,'_').replace(/^_|_$/g,'');
