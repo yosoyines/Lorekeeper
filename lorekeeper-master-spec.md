@@ -230,7 +230,7 @@ So it cannot be round-tripped, only mirrored locally, and Ine has chosen to keep
 - `tags[]`, `fandom_tags[]`, `nsfw`, `very_nsfw`
 - `image_id` — platform UUID; `image_relpath` — `Lorebooks\cover.ext`; `image_data` — base64 (legacy)
 - `definition_protection` — `'open'` | `'copy_protection'` | `'hidden'` (default: `copy_protection`)
-- `access_level` — `'private'` | `'public'`
+- `access_level` — `'private'` | `'unlisted'` | `'public'`. **Three-valued since session 51**; the lorebook and collection dropdowns offered only two until then, so `unlisted` could be imported and displayed but never set. See **Access Level is three-valued** below.
 - `collaboration_type`, `has_been_public`, `posted_at`, `updated_at`, `hide_on_owner_profile`, `site_last_synced_at`
 - `author_id`, `image_crop_zoom`, `image_crop_x`, `image_crop_y`, `table_of_contents_level` — all five added to the import paths in session 49; see below
 - **App-only:** `lorebook_filename`, `status` (`'draft'` | `'ready'` | `'posted'` — added session 18, purely organizational, never sent to the site). **`posted` was unreachable until session 50**: the Lore Settings dropdown offered only Draft and Ready, so no lorebook had ever held it, while the status badge, the `.status-posted` CSS, `LorebookDraftsPanel` and both checklists all handled it. Characters have had three states since session 18; lorebooks were stuck at two purely by omission in one `<select>`. **This is why the Site Checklist could gate on a value that did not exist** — see Site Checklist.
@@ -1029,11 +1029,11 @@ Unit-tested against code **extracted from the shipped file**: 77 assertions on m
 - **`posted_dates` is stamped with the *scheduled* date, not the click date** (fixed session 32). The old handler always pushed today's date, so marking a companion late recorded it on the wrong calendar day. That value also feeds `getNextCycleWorld`'s head detection, so a wrong date skewed release-cycle ordering as well as the calendar.
 
 ### Site Checklist
-- Shows items edited since last export: characters (`status==='posted'`), lorebooks (`status==='posted'`), collections (`has_been_public` **or** `access_level==='public'`)
+- Shows items edited since last export: characters (`status==='posted'`), lorebooks (`status==='posted'`), collections (`access_level !== 'private'`)
 - Character condition: stale (`updated_at > site_last_synced_at`) **or never synced** (`site_last_synced_at` doesn't exist yet). The "never synced" half was added June 19 — previously an item that had never been through Lorekeeper's export flow (e.g. posted some other way, or batch-imported already-posted) would never appear here no matter how many times it was edited, since the old condition required `site_last_synced_at` to already exist.
 - **Lorebook eligibility is `status==='posted'`, fixed session 50. The two fields it used before were both wrong, and this is the thing not to re-break.**
   - `access_level` is **Saucepan visibility, not publication state.** A lorebook attached to a companion is routinely `private` — live on the site and retrievable by the model, just not browsable by the public, so a secret stays a secret until play uncovers it. Ren, Gabriel and Tsurugi Kai - Members are all that shape. Gating the checklist on `public` therefore hid precisely the lorebooks most likely to be edited after release, which is how Gabriel and Ren were edited in November and never flagged.
-  - `has_been_public` is **dead code.** Nothing in the app has ever assigned it; it is only read off imported JSON, and Saucepan does not send the field. 12 of 31 lorebooks carry `true` from some earlier build. The session-18 note that used to sit here described a fix to a clause that never fired.
+  - `has_been_public` is **inert, and no longer read anywhere.** Nothing in the app has ever assigned it; it is only read off imported JSON, and Saucepan does not send the field. Session 51 removed the last two reads, having checked first that it could never have changed an outcome: 22 records carry `true` and **every one of them is already `public`**, so each gate's `has_been_public ||` arm was always redundant with the arm beside it. The earlier claim that it was "dead" was right about the code and loose about the data — the field is still sitting in 22 records and will come back on any fresh import. 12 of 31 lorebooks carry `true` from some earlier build. The session-18 note that used to sit here described a fix to a clause that never fired.
   - `status` is the field that means published: `draft` = pending, shows in the Drafts panel; `ready` = finished but not uploaded yet; `posted` = live on Saucepan. Same vocabulary characters already use.
   - **`status` stays manual, by Ine's decision — not because export and upload were shown to differ.** The first version of the fix had export stamp `posted` automatically, and it was reverted on the evidence that The Sanctuary, Chat Prompt Lorebook and School of magic carried `site_last_synced_at` stamps while not being on Saucepan. **That evidence was wrong.** All three are on the site, privately; Ine's "ready and private" had meant finished-and-private-visibility, and it was read as the `ready` status. There is in fact no known case of a lorebook being exported and not uploaded.
   - **The revert stands anyway, on a better reason.** Asked directly whether she wanted a reminder, Ine chose fully manual: **a lorebook accompanies a companion and is published with it**, so the status change happens while she is already posting the companion, and the only times a lorebook moves alone it is already posted. Auto-stamping would therefore fire on a transition she never forgets. Characters take `posted` from an explicit posting action (`markCharPostedInDraft`) and never from export; lorebooks follow the same rule. Do not re-add it.
@@ -1066,7 +1066,7 @@ A fifth right-panel tab beside Notes, Tools, Assistant and Map. **Three fixed li
 - Collections: no `image.id`, no local image, no tags, no description
 - **Lorebooks: everything except drafts** — `status!=='draft'`, settled session 50. Gated on `access_level==='public' || has_been_public` until then, the same wrong test the Site Checklist had: `access_level` is Saucepan visibility, not publication, so a companion-attached lorebook that is deliberately private was never quality-checked at all, and `has_been_public` is dead. Coverage went from 18 lorebooks to 29, with **zero newly flagged** — the point was not to lie later, not to surface anything today.
   - **`posted` and `status!=='draft'` are equivalent in practice, and the argument first given for preferring one was wrong.** It claimed three `ready` lorebooks would otherwise be checked by nothing; those three turned out to be posted. **`ready` is not a state Ine uses for lorebooks at all** — a lorebook is either in progress or it is up, because Lorekeeper is already where lore is stored, so a finished-but-unpublished one would have no job. `status!=='draft'` is kept only because it has no hole if `ready` ever does appear, and because it puts **every lorebook in exactly one panel**: drafts in `LorebookDraftsPanel` with their own gap chips, everything else here. Either gate covers the same 29 today.
-- **Collections keep `access_level==='public' || has_been_public`**, because they have no `status` field at all. Whatever is decided for lorebooks cannot apply to them until one is added.
+- **Collections use `access_level !== 'private'`** (session 51; `has_been_public` dropped). They have no `status` field at all, so whatever is decided for lorebooks cannot apply to them until one is added — but not-private is the honest test here for a reason that does not hold for lorebooks: **a collection has no companion pulling it in while private**, so an invisible collection is genuinely unpublished. That asymmetry is why lorebooks were the ones that broke.
 
 ### Upcoming Panel + Release Cycle
 - Next scheduled characters; configurable world posting order; drag to reorder
@@ -1282,6 +1282,42 @@ Five sections in total: AI Provider, Appearance, Data, Backup, About.
 **22 tools**, registered in one `tools` array in `index.html` — icon, id and label in a single place. Add to that array rather than to the render. **Count the array before writing a number here**: this line has already been wrong twice.
 
 **Icon constraint:** every icon must exist in Tabler Icons 2.44.0 (pinned version). Confirmed NOT in 2.44: `ti-files-diff`, `ti-waves`, `ti-spell-check` — these render blank. The reliable check is to unpack `@tabler/icons@2.44.0` from npm and look in its `icons/` folder, rather than trusting that a plausible name exists.
+
+---
+
+## Access Level is three-valued
+
+`private` | `unlisted` | `public`. **It is Saucepan visibility, never publication** — that part has not changed and is the single most expensive misreading in this project's history. What session 51 added is that there are three values, not two.
+
+- **`private`** — not on the site, or on it and reachable only by a companion that links it. A lorebook here can still be live and retrievable by the model.
+- **`unlisted`** — on the site, reachable by direct link, not browsable and not in search.
+- **`public`** — on the site and browsable.
+
+Characters have offered all three since the template-fields list was written. **Lorebooks and collections offered only private/public until session 51**, which is how Yoshimori & Yoshihito Setting came to be unlisted on Saucepan with nowhere in Lorekeeper to say so. Ine found it while setting four lorebook statuses to Posted.
+
+### The sweep mattered more than the option
+
+Adding the dropdown entry is one line each. **Eleven sites read `access_level` as two-valued**, so the new value would have been mishandled the moment it could be set — the Site Checklist bug inverted. Session 50's version was a consumer handling a value no producer could make; this would have been a producer making a value the consumers mishandle. Both come from the same two-valued assumption.
+
+What the sweep changed:
+
+| Site | Was | Now |
+|---|---|---|
+| Four status badges | inline `==='public' ? 'posted' : 'draft'` | `accessBadgeClass()` — private → draft, unlisted → ready, public → posted |
+| Character import, all three paths | `==='public' ? 'posted' : 'draft'` | not-private → `posted`. An unlisted companion is live |
+| World ZIP export filters | `=== 'public'` | not-private. An unlisted item is re-uploadable and belongs in the bundle |
+| Both collection checklist gates | `access_level==='public' \|\| has_been_public` | `access_level !== 'private'` |
+
+**`accessBadgeClass` lives in the plain-JS block** and exists because the same two-way ternary was written out at four call sites. Four copies of one rule is the shape that let the export strip lists drift across four sessions; a fifth badge added later would have drifted too.
+
+### What was deliberately left alone
+
+- **`collaboration_type` still maps `unlisted` to `private`.** It governs who may *contribute*, not who can see it, and no Saucepan export of an unlisted lorebook has ever been inspected to say what it should carry. Private is the conservative guess — it cannot accidentally widen access. **One line in `buildLoreExport` if an export ever settles it.**
+- **The character `published` test stays `status === 'posted' || access_level === 'public'`.** For characters `status` is the authority and is set explicitly, so an unlisted character that has not been posted correctly reads as unpublished.
+
+### Verification
+
+All four gates were run against the real data file before and after, as sets: **identical membership on every one**, which is what `has_been_public` being redundant predicts. A synthetic unlisted record was then introduced and confirmed caught by each gate that should catch it.
 
 ---
 

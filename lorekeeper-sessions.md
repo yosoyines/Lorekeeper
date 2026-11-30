@@ -748,3 +748,23 @@ Three things fell out of it reading no app data:
 Icon verified the way the spec says to rather than from memory: `npm install --no-save @tabler/icons@2.44.0` and check `icons/hourglass.svg` exists. It does. That install silently removed `@babel/standalone`, so `compile-check.js` failed on the next run with its own install hint — worth knowing, because the failure looks like a missing dependency rather than a side effect of the icon check.
 
 Server-rendered against fixtures before shipping: empty, negative years, no reference year, junk in the target list, and the one-year singular. Block 4 at 44%.
+
+## Session 51
+
+**Nov 30**
+
+**`unlisted` — the Site Checklist bug inverted.** Ine set the four outstanding lorebooks to Posted and found that one of them, Yoshimori & Yoshihito Setting, *"is not private nor public, but unlisted haha. There's no field to mark."*
+
+Characters have offered private/unlisted/public for as long as `TEMPLATE_FIELDS` has existed, and four of hers are unlisted. **Lorebooks and collections offered two options.** The data model never cared — `access_level` is a bare string, and the importer would happily store `unlisted` if Saucepan sent it. Only the dropdown was missing.
+
+**Adding the option alone would have been the wrong fix, and it is worth being precise about why.** Session 50's bug was a *consumer* handling a value no *producer* could produce: every checklist, badge and filter understood `status==='posted'`, and the Lore Settings dropdown could not set it. This would have been the mirror image — a producer making a value eleven consumers mishandle. `unlisted` is neither branch of `=== 'public'`, so the world ZIP would have silently dropped an unlisted lorebook from a bundle it belongs in, and the Access badge would have painted it with the private styling. **Both bugs come from the same assumption that the field has two values**, which is the more useful thing to carry forward than either bug on its own.
+
+So: the option in two selects, and a sweep of eleven sites. The one that mattered most is the character importer, in all three of its paths — it read `access_level === 'public' ? 'posted' : 'draft'`, so an unlisted companion coming back from Saucepan imported as a **draft** despite being live on the site. That is literally the Site Checklist's mistake in a different file, and it had been sitting there the whole time.
+
+**`has_been_public` finally removed from the last two reads, after checking rather than assuming.** The spec had called it dead code. That was right about the code and loose about the data: 22 records carry `true`. The question that decided it was not "does anything assign it" but **"could it ever have changed an outcome"** — and the answer is no, because all 22 are already `public`, so the `has_been_public ||` arm was always redundant with the arm next to it. Confirmed by running both collection gates over the real data as sets, before and after: identical membership. **A flag that is only ever true when the thing beside it is true cannot be load-bearing, however many records carry it.**
+
+**The collection asymmetry, recorded because it looks like an inconsistency and is not.** Lorebooks are gated on `status`; collections are gated on `access_level !== 'private'`. Collections have no `status` field, but the deeper reason is that **a collection has no companion pulling it in while private** — an invisible collection is genuinely unpublished, whereas an invisible lorebook can be live and feeding the model. That is the whole origin of the session-50 bug, stated as a property rather than an incident.
+
+**`accessBadgeClass` added to the plain-JS block** because the same two-way ternary was written out at four call sites. Four copies of one rule is the exact shape that let the export strip lists drift across four sessions.
+
+**Left alone deliberately:** `collaboration_type` still maps `unlisted` to `private`, now with a comment saying why — it governs contribution rather than visibility, no export of an unlisted lorebook has been seen, and private is the guess that cannot accidentally widen access. One line to change if one turns up. **When the fact is not in the data, the conservative guess plus a comment beats a clever derivation** — same rule as asking Ine, applied where she has no answer either.
