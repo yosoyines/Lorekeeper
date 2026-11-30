@@ -3731,6 +3731,22 @@ function mdLinePrefix(text, start, end, prefix){
   return {text: out, start: ls, end: ls + next.length};
 }
 
+function mdIndent(text, start, end, out){
+  // Two spaces per level, which is what Saucepan's own editor emits — confirmed from a
+  // screenshot of its preview nesting a list through bullet, hollow bullet and square.
+  //
+  // Indent only does anything on a LIST ITEM. Saucepan renders an indented plain
+  // paragraph as an ordinary paragraph, so the markup is inert there rather than wrong,
+  // which is why this stays a blunt line operation instead of refusing on non-list lines:
+  // guessing which lines "count" would be a worse failure than an invisible space.
+  const ls = text.lastIndexOf('\n', start - 1) + 1;
+  let le = text.indexOf('\n', end); if(le === -1) le = text.length;
+  const lines = text.slice(ls, le).split('\n');
+  const next = lines.map(l => out ? l.replace(/^ {1,2}/, '') : '  ' + l).join('\n');
+  const res = text.slice(0, ls) + next + text.slice(le);
+  return {text: res, start: ls, end: ls + next.length};
+}
+
 function mdFence(text, start, end){
   const sel = text.slice(start, end);
   const head = text.slice(0, start), tail = text.slice(end);
@@ -3791,6 +3807,10 @@ const MD_TOOLBAR = [
     // centring stays a separate button so an uncentred one is still one click away.
     {id:'btn',  icon:'ti-hand-click', title:'Saucepan button — [[text]](url)', kind:'button'}
   ]},
+  {g:'indent', items:[
+    {id:'out', icon:'ti-indent-decrease', title:'Outdent (list items)', kind:'outdent'},
+    {id:'in',  icon:'ti-indent-increase', title:'Indent — nests a list item', kind:'indent'}
+  ]},
   {g:'align', items:[
     {id:'ac', icon:'ti-align-center', title:'Centre (>>text<<)', kind:'wrap', a:'>>', b:'<<'},
     {id:'ar', icon:'ti-align-right',  title:'Right (>>text>>)',  kind:'wrap', a:'>>', b:'>>'}
@@ -3808,6 +3828,8 @@ function mdApply(btn, text, start, end){
   if(btn.kind === 'link')   return mdLink(text, start, end);
   if(btn.kind === 'button') return mdButton(text, start, end);
   if(btn.kind === 'raw')   return mdInsert(text, start, end, btn.a);
+  if(btn.kind === 'indent') return mdIndent(text, start, end, false);
+  if(btn.kind === 'outdent') return mdIndent(text, start, end, true);
   return null;
 }
 
