@@ -788,3 +788,17 @@ That replaced the heuristic the batches were ordered by — "a single short word
 **Three times in this session a casual remark of Ine's was worth more than the preceding analysis**: that content warnings are free, that there is no custom tag entry, and that indent only shows on a list. Ask earlier.
 
 **Smaller things confirmed from the same exports:** `collaboration_type` is `private` for an unlisted lorebook, so that guess was right. `has_been_public` *is* sent by Saucepan, so the spec's claim that it is not was wrong — it was still right to remove, for the other reason. An unsaved Saucepan lorebook exports with empty `id`/`author_id` and `chapter_<ts>_<rand>` chapter ids; **that shape was misread as Lorekeeper's own and stated to Ine as fact before being checked.** Lorekeeper contains no `chapter_` string at all. The reliable tell is `author_id`, which Lorekeeper's lorebook model does not have.
+
+### SillyTavern, and a roadmap item that had been watching for the wrong thing
+
+Ine imported Ryōta Mori into a real SillyTavern install and it worked. Top roadmap item since session 45, finally closed — *"i clearly don't know how to play in sillytavern but it worked."*
+
+Checking what it actually proved turned up something better than the result. The roadmap had named two sub-tests, and **both were specified against data Ine does not have.**
+
+`nickname` — **zero of 80 characters have one set.** It cannot be tested with real data and nothing is waiting on it.
+
+The portrait re-encode — the roadmap said to use **a `.avif` or `.jpg` portrait**. She has **none of either**: 119 `.png`, 99 `.webp`, 4 `.gif`. But `.webp` needs exactly the same re-encode, because an ST card is a PNG carrying metadata chunks, and it is the main portrait for **28 of her 80 characters**. So the roadmap was guarding a path her data never takes while leaving the one it takes constantly unmentioned — and Ryōta is all `.png`, so the successful test took the only path needing no re-encode at all.
+
+**The lesson is the same one as the Age tool, pointing the other way.** There the plan assumed a field existed that did not. Here it assumed a file format occurred that does not. **Both were written without looking at what is actually in the data**, and both survived several sessions because the reasoning around them was sound. A sound argument from a wrong fact is the thing that gets through review.
+
+Checking which formats she has took one query. It should have been run when the item was written.

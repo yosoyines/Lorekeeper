@@ -1327,6 +1327,24 @@ All four gates were run against the real data file before and after, as sets: **
 
 ---
 
+## SillyTavern Import — tested, and what the test did not reach
+
+**A card built by Lorekeeper imports into a real SillyTavern install and chats correctly.** Confirmed session 51 with Ryōta Mori, running against a local ST at `127.0.0.1:8000` — card, portrait, persona and reply all behaved. This had been the top roadmap item since session 45 and the one claim about the export that had never been checked outside this machine.
+
+### The roadmap was watching for the wrong file formats
+
+It called out **a portrait that is `.avif` or `.jpg`** as the untested path, because those take the canvas re-encode that only runs in Electron. **Ine has none of either.** Across 80 characters the portraits are **119 `.png`, 99 `.webp`, 4 `.gif`** — so the format named as the risk does not occur in her data at all, while `.webp`, which needs the same re-encode, is the main portrait for **28 of her 80 characters**.
+
+A SillyTavern card is a PNG carrying metadata chunks, so anything that is not already PNG has to be re-encoded on the way in. Ryōta's portraits are all `.png`, which means **the session-51 test took the one path that never needed the re-encode.**
+
+**To finish it:** export any of the 28 characters whose main portrait is `profile_pic.webp` — Gabriel Ollarson, Hijikata Toshizō and Jonathan Price among them — and import that card. One import closes the remaining question.
+
+### `nickname` is unused
+
+The roadmap also wanted `nickname` confirmed, as the one V3 field where frontends differ. **No character has one set** — zero of 80. The field round-trips in the builder, but nothing in Ine's data exercises it and nothing is waiting on it. Treat it as unexercised rather than untested, and only revisit if she starts using it.
+
+---
+
 ## Saucepan Tag Ids — how they are learned, and what the id is made of
 
 ### The tag picker makes verification possible at all
