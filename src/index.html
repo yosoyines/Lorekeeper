@@ -14335,6 +14335,14 @@ function Modal({modal,setModal,data,update,setData,assignLore,assignChar,assignC
 
 function CharPills({charData, updChar}) {
   const [sel, setSel] = useState(null);
+  // The reason box is buffered, and this is not a nicety. updChar builds a full
+  // companion export and writes a JSON file to disk on every call -- all 80 of Ine's
+  // characters have a companion_folder -- so a textarea bound straight to it fires an
+  // export build and an IPC disk write per keystroke. That backs the queue up and the
+  // whole app goes sluggish, not just the field being typed in. Same reason MdField
+  // buffers; the lesson is that updChar is an expensive commit, not a setter.
+  const [draft, setDraft] = useState(null);
+  const timer = useRef(null);
   const pills = charPills(charData);
   const chosen = sel ? pills.find(p => p.key === sel) : null;
 
@@ -14363,6 +14371,26 @@ function CharPills({charData, updChar}) {
     Object.keys(st).forEach(k => { delete st[k].done; if (!st[k].why) delete st[k]; });
   });
 
+  // Commit whatever is in the buffer right now, then forget it.
+  const flush = () => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    if (draft) { setState(draft.key, {why: draft.text}); setDraft(null); }
+  };
+  const typeWhy = (key, text) => {
+    setDraft({key: key, text: text});
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setState(key, {why: text});
+      setDraft(null);
+    }, 700);
+  };
+  // Switching or closing a pill does not fire blur on the textarea, so flush here too.
+  const selectPill = (key) => { flush(); setSel(sel === key ? null : key); };
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  const whyValue = (draft && chosen && draft.key === chosen.key) ? draft.text : (chosen ? chosen.why : '');
+
   const n = {grey:0, amber:0, green:0};
   pills.forEach(p => n[pillState(p)]++);
 
@@ -14380,7 +14408,7 @@ function CharPills({charData, updChar}) {
       <div className="pill-strip" style={{marginTop:6}}>
         {pills.map(p => (
           <span key={p.key} className={'fpill ' + pillState(p) + (sel === p.key ? ' sel' : '')}
-            title={p.why || ''} onClick={() => setSel(sel === p.key ? null : p.key)}>
+            title={p.why || ''} onClick={() => selectPill(p.key)}>
             {p.label}{p.why ? <i className="fpill-why"></i> : null}
           </span>
         ))}
@@ -14391,12 +14419,12 @@ function CharPills({charData, updChar}) {
           <strong>{chosen.label}</strong> — {chosen.done ? 'marked done' : (chosen.filled ? 'has content, not confirmed' : 'empty')}
         </div>
         <button className="btn" style={{fontSize:11,width:'100%',justifyContent:'center',marginBottom:8}}
-          onClick={() => setState(chosen.key, {done: !chosen.done})}>
+          onClick={() => { flush(); setState(chosen.key, {done: !chosen.done}); }}>
           <i className={'ti ' + (chosen.done ? 'ti-arrow-back-up' : 'ti-check')}></i>
           {chosen.done ? 'Needs work' : 'Mark done'}
         </button>
-        <textarea value={chosen.why} placeholder="Why it is not done yet…"
-          onChange={e => setState(chosen.key, {why: e.target.value})}
+        <textarea value={whyValue} placeholder="Why it is not done yet…"
+          onChange={e => typeWhy(chosen.key, e.target.value)} onBlur={flush}
           style={{width:'100%',minHeight:48,background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text)',padding:'6px 8px',borderRadius:'var(--r)',fontSize:11,outline:'none',resize:'vertical',fontFamily:'inherit'}}/>
       </div>}
     </div>
