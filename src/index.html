@@ -395,6 +395,19 @@
   .md-preview ul,.md-preview ol { padding-left: 20px; margin: 6px 0 8px; }
   .md-preview li { margin: 2px 0; }
   .md-preview blockquote { border-left: 3px solid var(--accent2); padding: 4px 10px; margin: 8px 0; color: var(--text2); background: var(--bg4); border-radius: 0 var(--r) var(--r) 0; }
+  .md-bar { display:flex; flex-wrap:wrap; align-items:center; gap:2px; position:relative; margin-bottom:6px; padding:4px 6px; background:var(--bg3); border:1px solid var(--border); border-radius:var(--r); }
+  .md-bar-btn { display:inline-flex; align-items:center; justify-content:center; width:28px; height:26px; padding:0; background:transparent; border:1px solid transparent; border-radius:4px; color:var(--text2); cursor:pointer; font-size:15px; line-height:1; }
+  .md-bar-btn:hover { background:var(--bg2); color:var(--text); border-color:var(--border); }
+  .md-bar-btn.on { background:var(--bg2); color:var(--accent); border-color:var(--accent2); }
+  .md-bar-sep { width:1px; height:18px; margin:0 5px; background:var(--border); flex:none; }
+  .md-macros { position:absolute; top:100%; left:0; right:0; z-index:40; margin-top:4px; max-height:340px; overflow:auto; padding:12px 14px; display:flex; flex-direction:column; gap:10px; background:var(--bg2); border:1px solid var(--border); border-radius:var(--r); box-shadow:0 10px 28px rgba(0,0,0,.5); }
+  .md-macros-label { font-size:10px; color:var(--text3); font-weight:600; text-transform:uppercase; letter-spacing:.06em; margin-bottom:5px; }
+  .md-macros-note { font-size:10px; color:var(--text3); line-height:1.55; margin-bottom:6px; }
+  .md-macros-tip { font-size:10px; color:var(--accent); line-height:1.55; margin-bottom:6px; }
+  .md-macros-row { display:flex; flex-wrap:wrap; gap:4px; }
+  .md-macro-chip { background:var(--bg3); border:1px solid var(--border); color:var(--text2); border-radius:4px; padding:3px 7px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11px; cursor:pointer; }
+  .md-macro-chip:hover { border-color:var(--accent2); color:var(--accent); }
+  .md-macros-foot { font-size:10px; color:var(--text3); border-top:1px solid var(--border); padding-top:8px; line-height:1.6; }
   .md-toggle { display: flex; justify-content: flex-end; margin-bottom: 6px; }
   .md-toggle button { font-size: 11px; padding: 3px 10px; }
 .gal-chip{font-size:7px;font-weight:700;letter-spacing:.06em;padding:1px 4px;border-radius:3px;color:#fff}
@@ -1967,6 +1980,11 @@ const MACROS = [
   {group:'Formatting', items:[['*text*','Italics'],['**text**','Bold'],['~text~','Strikethrough'],['_text_','Underline'],['>!text!<','Spoiler']]},
   {group:'Alignment', items:[['(left default)','Left (no tag)'],['>>text>>','Right align'],['>>text<<','Center align']]},
 ];
+
+// What the toolbar's macro button offers. Formatting and Alignment are dropped: they are
+// markup patterns rather than macros, "(left default)" is not insertable text at all, and
+// the toolbar has a real button for every one of them.
+const MACRO_INSERT_GROUPS = MACROS.filter(g => g.group !== 'Formatting' && g.group !== 'Alignment');
 
 const NAMES_MASC = ['Adrián','Aleksei','Anders','Arash','Bastian','Cillian','Dario','Emre','Esteban','Ezra','Fabian','Felix','Finn','Gabriel','Hadrian','Ignacio','Ivan','Jae-won','Jasper','Kenji','Lachlan','Leandro','Lucian','Marek','Mateo','Nico','Oisín','Orion','Rafael','Rémi','Rhys','Roman','Ryōta','Sebastian','Silas','Søren','Stellan','Tariq','Tobias','Tomás','Valentín','Viktor','Wren','Xander','Yusuf','Zaid'];
 
@@ -3663,6 +3681,122 @@ function countHighlights(text) {
 //
 // Touching an existing mark unmarks it: selecting any part of one, or dragging across
 // several, removes those markers rather than nesting new ones inside them.
+// ── Markdown toolbar ───────────────────────────────────────────────────────────
+// Pure text transforms. Each takes the field's text plus the selection and returns
+// the new text and where the selection should land. No DOM and no React, so they
+// can be pulled back out and tested against fixtures — which is how the bold/italic
+// nesting case and the repeated-fence case below were caught before shipping.
+//
+// Saucepan's markup, from MACROS: *italic* **bold** ~strike~ _underline_ >!spoiler!<
+// and >>text>> right / >>text<< centre. Not standard markdown — _ is underline here,
+// not italic, and strike is one tilde rather than two.
+
+function mdWrap(text, start, end, before, after){
+  const sel = text.slice(start, end);
+
+  // Pressing bold on bold text should unbold it. A toolbar button that only ever adds
+  // is a trap, because pressing it again is the obvious way to undo it.
+  if(sel.length >= before.length + after.length && sel.startsWith(before) && sel.endsWith(after)){
+    const inner = sel.slice(before.length, sel.length - after.length);
+    // ...but ** is not two *, so italic on **bold** must nest rather than strip a layer.
+    if(!inner.startsWith(before) && !inner.endsWith(after)){
+      const out = text.slice(0, start) + inner + text.slice(end);
+      return {text: out, start: start, end: start + inner.length};
+    }
+  }
+  // The markers may sit just outside the selection, if the user selected the words only.
+  const pre = text.slice(Math.max(0, start - before.length), start);
+  const post = text.slice(end, end + after.length);
+  if(sel && pre === before && post === after){
+    const out = text.slice(0, start - before.length) + sel + text.slice(end + after.length);
+    return {text: out, start: start - before.length, end: start - before.length + sel.length};
+  }
+
+  const out = text.slice(0, start) + before + sel + after + text.slice(end);
+  const a = start + before.length;
+  return {text: out, start: a, end: a + sel.length};
+}
+
+function mdLinePrefix(text, start, end, prefix){
+  // Headings and list markers only mean anything at the start of a line, so this works
+  // on whole lines however much of them is selected.
+  const ls = text.lastIndexOf('\n', start - 1) + 1;
+  let le = text.indexOf('\n', end); if(le === -1) le = text.length;
+  const lines = text.slice(ls, le).split('\n');
+  // Strip any sibling marker, not just this one — otherwise H2 then H3 gives "### ## ".
+  const family = /^(#{1,6}|[-*+]|\d+\.)[ \t]+/;
+  const allOn = lines.every(l => l.startsWith(prefix));
+  const next = lines.map(l => allOn ? l.replace(family, '') : prefix + l.replace(family, '')).join('\n');
+  const out = text.slice(0, ls) + next + text.slice(le);
+  return {text: out, start: ls, end: ls + next.length};
+}
+
+function mdFence(text, start, end){
+  const sel = text.slice(start, end);
+  const head = text.slice(0, start), tail = text.slice(end);
+  // A fence has to own its lines, but only add the newlines that are missing — otherwise
+  // using it twice walks the block down the field on a growing stack of blank lines.
+  const lead = (head === '' || head.endsWith('\n')) ? '' : '\n';
+  const trail = (tail === '' || tail.startsWith('\n')) ? '' : '\n';
+  const body = lead + '```\n' + sel + (sel.endsWith('\n') ? '' : '\n') + '```' + trail;
+  const caret = start + lead.length + 4;
+  return {text: head + body + tail, start: caret, end: caret + sel.length};
+}
+
+function mdLink(text, start, end){
+  const sel = text.slice(start, end);
+  const ins = '[' + sel + ']()';
+  const caret = start + ins.length - 1;  // between the parens, ready for the URL
+  return {text: text.slice(0, start) + ins + text.slice(end), start: caret, end: caret};
+}
+
+function mdInsert(text, start, end, raw){
+  const at = start + raw.length;
+  return {text: text.slice(0, start) + raw + text.slice(end), start: at, end: at};
+}
+
+// One row of groups; `lore: true` marks a group that only applies to lorebook chapters.
+// MdField passes `lore` from its imageRef prop, which only the chapter editor sets.
+const MD_TOOLBAR = [
+  {g:'h', items:[
+    {id:'h1', icon:'ti-h-1', title:'Heading 1', kind:'line', a:'# '},
+    {id:'h2', icon:'ti-h-2', title:'Heading 2', kind:'line', a:'## '},
+    {id:'h3', icon:'ti-h-3', title:'Heading 3', kind:'line', a:'### '}
+  ]},
+  {g:'inline', items:[
+    {id:'b',  icon:'ti-bold',          title:'Bold',          kind:'wrap', a:'**', b:'**'},
+    {id:'i',  icon:'ti-italic',        title:'Italic',        kind:'wrap', a:'*',  b:'*'},
+    {id:'u',  icon:'ti-underline',     title:'Underline',     kind:'wrap', a:'_',  b:'_'},
+    {id:'s',  icon:'ti-strikethrough', title:'Strikethrough', kind:'wrap', a:'~',  b:'~'},
+    {id:'sp', icon:'ti-eye-off',       title:'Spoiler',       kind:'wrap', a:'>!', b:'!<'}
+  ]},
+  {g:'code', items:[
+    {id:'code',  icon:'ti-code',        title:'Inline code',          kind:'wrap', a:'`', b:'`'},
+    {id:'fence', icon:'ti-source-code', title:'Code block (fenced)',  kind:'fence'}
+  ]},
+  {g:'block', items:[
+    {id:'ul',   icon:'ti-list', title:'Bullet list', kind:'line', a:'- '},
+    {id:'link', icon:'ti-link', title:'Link',        kind:'link'}
+  ]},
+  {g:'align', items:[
+    {id:'ac', icon:'ti-align-center', title:'Centre (>>text<<)', kind:'wrap', a:'>>', b:'<<'},
+    {id:'ar', icon:'ti-align-right',  title:'Right (>>text>>)',  kind:'wrap', a:'>>', b:'>>'}
+  ]},
+  {g:'lore', lore:true, items:[
+    {id:'br', icon:'ti-corner-down-left', title:'Line break (<br>)', kind:'raw',  a:'<br>'},
+    {id:'nc', icon:'ti-eye-cancel',       title:'Exclude the selection from model retrieval (<notcontext>)', kind:'wrap', a:'<notcontext>', b:'</notcontext>'}
+  ]}
+];
+
+function mdApply(btn, text, start, end){
+  if(btn.kind === 'wrap')  return mdWrap(text, start, end, btn.a, btn.b);
+  if(btn.kind === 'line')  return mdLinePrefix(text, start, end, btn.a);
+  if(btn.kind === 'fence') return mdFence(text, start, end);
+  if(btn.kind === 'link')  return mdLink(text, start, end);
+  if(btn.kind === 'raw')   return mdInsert(text, start, end, btn.a);
+  return null;
+}
+
 function toggleHighlight(text, start, end) {
   if (start === end) return null;
   // A drag usually grabs the spaces on one side or both. A marker sitting against a
@@ -5215,6 +5349,17 @@ function MdField({value, onChange, style, placeholder, monospace, imageRef}) {
     setTimeout(()=>{ try{ el.focus(); el.setSelectionRange(caret, caret); }catch(e){} }, 0);
   };
 
+  // Every toolbar button comes through here. mdApply picks the transform; the result is
+  // pushed past the typing buffer at once, the way applyToggle does, because a button
+  // press is a deliberate action rather than typing and should not wait for the debounce.
+  const cmd = (btn) => {
+    const el = taRef.current; if(!el) return;
+    const r = mdApply(btn, el.value, el.selectionStart ?? 0, el.selectionEnd ?? 0);
+    if(!r) return;
+    push(r.text, true);
+    setTimeout(()=>{ try{ el.focus(); el.setSelectionRange(r.start, r.end); }catch(e){} }, 0);
+  };
+
   const clearAll = () => {
     if(!hits) return;
     if(!window.confirm('Remove all '+hits+' highlight'+(hits===1?'':'s')+' from this field? The text itself is not changed.')) return;
@@ -5241,6 +5386,7 @@ function MdField({value, onChange, style, placeholder, monospace, imageRef}) {
           <i className="ti ti-eraser"></i>{hits}
         </button>}
       </div>
+      {!preview&&<MdToolbar onCmd={cmd} lore={!!imageRef}/>}
       {preview
         ? <div className="md-preview" style={style} dangerouslySetInnerHTML={{__html:renderMd(local)}}/>
         : <div className="hl-wrap">
@@ -5278,6 +5424,11 @@ function TagInput({value, onChange, max}) {
   />;
 }
 
+// UNREFERENCED since session 51. Both call sites (character card, scenarios) were removed
+// when MdToolbar gained a macro button that inserts at the cursor instead of copying to
+// the clipboard -- Ine's reason: a copy makes her find the caret and paste, which is two
+// precise eye movements where one click would do. Kept for one session in case she wants
+// the standalone panel back; delete it if not, it is dead Babel weight otherwise.
 function MacroReference() {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(null);
@@ -9927,7 +10078,7 @@ function CharDetailPage({char,data,update,initialTab,exportChar,importJSON,setMo
             </div>
           )}
           {tab==='description'&&<div className="field-block"><label>Full Description</label><MdField value={charData.full_description||''} onChange={e=>updChar(c=>c.full_description=e.target.value)} style={{minHeight:460}}/></div>}
-          {tab==='card'&&<div className="field-block"><label>Character Card</label><MacroReference/><TokenMeter text={charData.card||''} cap={CARD_TOKEN_CAP} max={CARD_TOKEN_MAX} label="estimate"/><MdField value={charData.card||''} onChange={e=>updChar(c=>c.card=e.target.value)} style={{minHeight:500}} placeholder="Paste your character card / system prompt here…"/></div>}
+          {tab==='card'&&<div className="field-block"><label>Character Card</label><TokenMeter text={charData.card||''} cap={CARD_TOKEN_CAP} max={CARD_TOKEN_MAX} label="estimate"/><MdField value={charData.card||''} onChange={e=>updChar(c=>c.card=e.target.value)} style={{minHeight:500}} placeholder="Paste your character card / system prompt here…"/></div>}
           {tab==='formatting'&&(
             <div style={{display:'flex',flexDirection:'column',gap:12}}>
               <div className="field-block"><label>Formatting Instructions</label><textarea value={charData.formatting_instructions||''} onChange={e=>updChar(c=>c.formatting_instructions=e.target.value)} style={{minHeight:200}}/></div>
@@ -9938,7 +10089,6 @@ function CharDetailPage({char,data,update,initialTab,exportChar,importJSON,setMo
           {tab==='scenarios'&&(
             <div className="field-block">
               <label>Starting Scenarios</label>
-              <MacroReference/>
               {(charData.starting_scenarios||[]).map((s,i)=>(
                   <div key={i} className="scenario-item"
                     onDragOver={e=>{e.preventDefault();scenarioDragOverIdx.current=i;}}
@@ -13953,6 +14103,59 @@ function Modal({modal,setModal,data,update,setData,assignLore,assignChar,assignC
 // descriptions, so blanking unset fields would erase exactly what this exists to fill.
 // What it does replace, it replaces whole, and the panel names every field first
 // rather than warning in the abstract.
+
+// ── Markdown toolbar ──────────────────────────────────────────────────────────
+// Presentation only. Every button is an entry in MD_TOOLBAR and every click hands that
+// entry back to MdField, which owns the text and the selection. The markup a button
+// writes lives in the data table, not here, so there is one place to correct if Saucepan
+// ever changes a marker.
+//
+// onMouseDown preventDefault on every button is load-bearing: without it mousedown blurs
+// the textarea, the selection collapses, and by the time onClick runs the command has
+// nothing to act on. The existing Highlight button does the same for the same reason.
+
+function MdToolbar({onCmd, lore}) {
+  const [macros, setMacros] = useState(false);
+  const stop = (e) => e.preventDefault();
+  const groups = MD_TOOLBAR.filter(g => !g.lore || lore);
+
+  return (
+    <div className="md-bar">
+      {groups.map((g, gi) => (
+        <React.Fragment key={g.g}>
+          {gi > 0 && <span className="md-bar-sep"/>}
+          {g.items.map(it => (
+            <button key={it.id} className="md-bar-btn" title={it.title} onMouseDown={stop} onClick={() => onCmd(it)}>
+              <i className={'ti ' + it.icon}></i>
+            </button>
+          ))}
+        </React.Fragment>
+      ))}
+      <span className="md-bar-sep"/>
+      <button className={'md-bar-btn' + (macros ? ' on' : '')} title="Insert a macro at the cursor"
+        onMouseDown={stop} onClick={() => setMacros(v => !v)}>
+        <i className="ti ti-braces"></i>
+      </button>
+
+      {macros && <div className="md-macros">
+        {MACRO_INSERT_GROUPS.map(({group, items, note, tip}) => (
+          <div key={group}>
+            <div className="md-macros-label">{group}</div>
+            {note && <div className="md-macros-note">{note}</div>}
+            {tip && <div className="md-macros-tip">{tip}</div>}
+            <div className="md-macros-row">
+              {items.map(([macro, desc]) => (
+                <button key={macro} className="md-macro-chip" title={desc} onMouseDown={stop}
+                  onClick={() => onCmd({kind:'raw', a:macro})}>{macro}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div className="md-macros-foot">Click a macro to insert it at the cursor.</div>
+      </div>}
+    </div>
+  );
+}
 
 // ── Age / year calculator ──────────────────────────────────────────────────
 // A calculator, not a reader of app data, which is what settles it into Tools.
