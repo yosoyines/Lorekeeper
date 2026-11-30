@@ -1327,9 +1327,16 @@ All four gates were run against the real data file before and after, as sets: **
 
 ---
 
-## SillyTavern Import — tested, and what the test did not reach
+## SillyTavern Import — fully verified, session 51
 
-**A card built by Lorekeeper imports into a real SillyTavern install and chats correctly.** Confirmed session 51 with Ryōta Mori, running against a local ST at `127.0.0.1:8000` — card, portrait, persona and reply all behaved. This had been the top roadmap item since session 45 and the one claim about the export that had never been checked outside this machine.
+**A card built by Lorekeeper imports into a real SillyTavern install, renders its portrait, and chats correctly — including from a non-PNG source portrait.** Two imports against a local ST at `127.0.0.1:8000`:
+
+- **Ryōta Mori** — card, portrait, persona and reply all behaved. His portraits are all `.png`, so this proved the card format and nothing about image handling.
+- **Hijikata Toshizō** — **all** his portraits are `.webp`. The avatar rendered in both the character panel and the chat, and his 12 tags, description and first message all arrived. **This is the one that matters**, because a SillyTavern card is a PNG carrying metadata chunks, so a webp source has to be decoded and re-encoded through a canvas — a path that only runs inside Electron and had never been exercised against a real import.
+
+This closes the top roadmap item, open since session 45, and the last unverified claim about the export.
+
+**SillyTavern shows a ⚠ beside its own token count** for a large permanent definition (Hijikata: 4680 total, 2746 permanent). That is ST's advisory about size, not a defect in the card.
 
 ### The roadmap was watching for the wrong file formats
 
@@ -1337,7 +1344,7 @@ It called out **a portrait that is `.avif` or `.jpg`** as the untested path, bec
 
 A SillyTavern card is a PNG carrying metadata chunks, so anything that is not already PNG has to be re-encoded on the way in. Ryōta's portraits are all `.png`, which means **the session-51 test took the one path that never needed the re-encode.**
 
-**To finish it:** export any of the 28 characters whose main portrait is `profile_pic.webp` — Gabriel Ollarson, Hijikata Toshizō and Jonathan Price among them — and import that card. One import closes the remaining question.
+**Settled by the Hijikata import above**, whose portraits are all `.webp`.
 
 ### `nickname` is unused
 

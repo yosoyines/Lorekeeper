@@ -802,3 +802,7 @@ The portrait re-encode — the roadmap said to use **a `.avif` or `.jpg` portrai
 **The lesson is the same one as the Age tool, pointing the other way.** There the plan assumed a field existed that did not. Here it assumed a file format occurred that does not. **Both were written without looking at what is actually in the data**, and both survived several sessions because the reasoning around them was sound. A sound argument from a wrong fact is the thing that gets through review.
 
 Checking which formats she has took one query. It should have been run when the item was written.
+
+**Closed the same hour.** Ine exported Hijikata Toshizō, whose portraits are *all* `.webp`, and the avatar rendered in SillyTavern alongside his 12 tags, description and first message. The canvas re-encode works against a real import. Gabriel would not have done — he is queued for a rework and has a PNG going in — which is the sort of thing only she knows, and the reason to name several candidates rather than one.
+
+So the roadmap item is fully closed, and the thing that closed it was a format the roadmap never mentioned.
