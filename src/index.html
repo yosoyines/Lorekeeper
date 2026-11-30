@@ -3743,6 +3743,13 @@ function mdFence(text, start, end){
   return {text: head + body + tail, start: caret, end: caret + sel.length};
 }
 
+function mdButton(text, start, end){
+  const sel = text.slice(start, end);
+  const ins = '[[' + sel + ']]()';
+  const caret = start + ins.length - 1;  // between the parens, ready for the URL
+  return {text: text.slice(0, start) + ins + text.slice(end), start: caret, end: caret};
+}
+
 function mdLink(text, start, end){
   const sel = text.slice(start, end);
   const ins = '[' + sel + ']()';
@@ -3775,8 +3782,14 @@ const MD_TOOLBAR = [
     {id:'fence', icon:'ti-source-code', title:'Code block (fenced)',  kind:'fence'}
   ]},
   {g:'block', items:[
-    {id:'ul',   icon:'ti-list', title:'Bullet list', kind:'line', a:'- '},
-    {id:'link', icon:'ti-link', title:'Link',        kind:'link'}
+    {id:'ul',   icon:'ti-list',       title:'Bullet list', kind:'line', a:'- '},
+    {id:'link', icon:'ti-link',       title:'Link',        kind:'link'},
+    // Double brackets, not a typo: [[text]](url) is Saucepan's button. It renders as a
+    // button only for a saucepan.ai URL and falls back to an ordinary link otherwise, so
+    // the markup is safe anywhere. 45 of them in Ine's data, all in character full
+    // descriptions or world notes, and 44 of those wrapped in >> << to centre them —
+    // centring stays a separate button so an uncentred one is still one click away.
+    {id:'btn',  icon:'ti-hand-click', title:'Saucepan button — [[text]](url)', kind:'button'}
   ]},
   {g:'align', items:[
     {id:'ac', icon:'ti-align-center', title:'Centre (>>text<<)', kind:'wrap', a:'>>', b:'<<'},
@@ -3792,7 +3805,8 @@ function mdApply(btn, text, start, end){
   if(btn.kind === 'wrap')  return mdWrap(text, start, end, btn.a, btn.b);
   if(btn.kind === 'line')  return mdLinePrefix(text, start, end, btn.a);
   if(btn.kind === 'fence') return mdFence(text, start, end);
-  if(btn.kind === 'link')  return mdLink(text, start, end);
+  if(btn.kind === 'link')   return mdLink(text, start, end);
+  if(btn.kind === 'button') return mdButton(text, start, end);
   if(btn.kind === 'raw')   return mdInsert(text, start, end, btn.a);
   return null;
 }
