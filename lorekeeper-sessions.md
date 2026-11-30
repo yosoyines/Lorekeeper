@@ -768,3 +768,23 @@ So: the option in two selects, and a sweep of eleven sites. The one that mattere
 **`accessBadgeClass` added to the plain-JS block** because the same two-way ternary was written out at four call sites. Four copies of one rule is the exact shape that let the export strip lists drift across four sessions.
 
 **Left alone deliberately:** `collaboration_type` still maps `unlisted` to `private`, now with a comment saying why — it governs contribution rather than visibility, no export of an unlisted lorebook has been seen, and private is the guess that cannot accidentally widen access. One line to change if one turns up. **When the fact is not in the data, the conservative guess plus a comment beats a clever derivation** — same rule as asking Ine, applied where she has no answer either.
+
+## Session 51 continued — the tag verification, and two near-misses
+
+**122 tag ids verified against Saucepan, zero wrong.** Ine offered to run exports; four batches went back and forth over about forty minutes. The result is in the spec. What is worth keeping is how nearly the exercise measured nothing at all.
+
+**Near-miss one: the methodology was unverified for four batches.** The whole premise is that an id appearing in a Saucepan export is a real Saucepan id. That is only true if the site refuses invalid ones. Nobody checked. Two "controls" were included in batch 4 — and both were known-**correct** ids, which test only that the export is faithful, a thing never in doubt. **A positive control cannot detect a permissive system.** The decisive control would have been a known-*wrong* id: send `nudist` and see whether it survives.
+
+It was resolved by Ine screen-recording the tag field instead. **Saucepan's tags are a search box over a fixed list with no custom entry** — type part of a display name, click a chip. An invalid id cannot be entered, so every exported id is canonical and all four batches stand. The methodology was sound; it was sound by luck, and four batches were run before anyone knew it.
+
+**Near-miss two: `posted_at`.** Written up in the spec. Proposed, agreed to by Ine, and killed by her own data: every lorebook has `posted_at`, including the two real drafts. The part worth remembering is *why it was convincing* — the character importer already treats `posted_at` as publication, and that looked like corroboration. **It was the same assumption in a second place, which is not a witness.** The check that killed it took one query against the data file and should have come before the proposal, not after the yes.
+
+Also: the data file read for that check was fifty minutes stale and still showed four lorebooks as `ready` that Ine had since set to `posted`. Re-staged before reporting. That is twice in two sessions that a stale staged copy nearly produced a confident wrong statement, and once — in session 50 — that it destroyed a night of work.
+
+**A real finding came out of it.** The seven wrong ids from session 50 are not random: **the id is the display name plus a qualifier taken from the tag's own description.** "Also known as naturists" → `nudist_naturist`. "Injury to or mutilation of genitalia" → `genital_injury_mutilation`. Seven for seven. So the risky tag is the one whose description introduces a second term, and the description names the missing piece.
+
+That replaced the heuristic the batches were ordered by — "a single short word with no underscore" — which turned out to carry no signal whatever: 122 ids of exactly that shape, all correct. **The ordering was built on the session-50 failures without checking what those failures had in common.** Two of the seven were Character Archetypes, which batches 2 and 3 tested heavily and cleanly; four were Content Warnings and Kinks, which were not sampled until Ine mentioned in passing that content warnings do not count against the 25-tag limit.
+
+**Three times in this session a casual remark of Ine's was worth more than the preceding analysis**: that content warnings are free, that there is no custom tag entry, and that indent only shows on a list. Ask earlier.
+
+**Smaller things confirmed from the same exports:** `collaboration_type` is `private` for an unlisted lorebook, so that guess was right. `has_been_public` *is* sent by Saucepan, so the spec's claim that it is not was wrong — it was still right to remove, for the other reason. An unsaved Saucepan lorebook exports with empty `id`/`author_id` and `chapter_<ts>_<rand>` chapter ids; **that shape was misread as Lorekeeper's own and stated to Ine as fact before being checked.** Lorekeeper contains no `chapter_` string at all. The reliable tell is `author_id`, which Lorekeeper's lorebook model does not have.

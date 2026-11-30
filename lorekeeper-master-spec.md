@@ -1033,7 +1033,7 @@ Unit-tested against code **extracted from the shipped file**: 77 assertions on m
 - Character condition: stale (`updated_at > site_last_synced_at`) **or never synced** (`site_last_synced_at` doesn't exist yet). The "never synced" half was added June 19 — previously an item that had never been through Lorekeeper's export flow (e.g. posted some other way, or batch-imported already-posted) would never appear here no matter how many times it was edited, since the old condition required `site_last_synced_at` to already exist.
 - **Lorebook eligibility is `status==='posted'`, fixed session 50. The two fields it used before were both wrong, and this is the thing not to re-break.**
   - `access_level` is **Saucepan visibility, not publication state.** A lorebook attached to a companion is routinely `private` — live on the site and retrievable by the model, just not browsable by the public, so a secret stays a secret until play uncovers it. Ren, Gabriel and Tsurugi Kai - Members are all that shape. Gating the checklist on `public` therefore hid precisely the lorebooks most likely to be edited after release, which is how Gabriel and Ren were edited in November and never flagged.
-  - `has_been_public` is **inert, and no longer read anywhere.** Nothing in the app has ever assigned it; it is only read off imported JSON, and Saucepan does not send the field. Session 51 removed the last two reads, having checked first that it could never have changed an outcome: 22 records carry `true` and **every one of them is already `public`**, so each gate's `has_been_public ||` arm was always redundant with the arm beside it. The earlier claim that it was "dead" was right about the code and loose about the data — the field is still sitting in 22 records and will come back on any fresh import. 12 of 31 lorebooks carry `true` from some earlier build. The session-18 note that used to sit here described a fix to a clause that never fired.
+  - `has_been_public` is **inert, and no longer read anywhere.** Nothing in the app has ever assigned it; it is only read off imported JSON. **Saucepan does send it** — a session-51 export carries `"has_been_public": false` — so the older claim that it does not was wrong. It was removable anyway, and for the better reason: 22 records carry `true` and **every one of them is already `public`**, so each gate's `has_been_public ||` arm was always redundant with the arm beside it. Session 51 removed the last two reads, having checked first that it could never have changed an outcome: 22 records carry `true` and **every one of them is already `public`**, so each gate's `has_been_public ||` arm was always redundant with the arm beside it. The earlier claim that it was "dead" was right about the code and loose about the data — the field is still sitting in 22 records and will come back on any fresh import. 12 of 31 lorebooks carry `true` from some earlier build. The session-18 note that used to sit here described a fix to a clause that never fired.
   - `status` is the field that means published: `draft` = pending, shows in the Drafts panel; `ready` = finished but not uploaded yet; `posted` = live on Saucepan. Same vocabulary characters already use.
   - **`status` stays manual, by Ine's decision — not because export and upload were shown to differ.** The first version of the fix had export stamp `posted` automatically, and it was reverted on the evidence that The Sanctuary, Chat Prompt Lorebook and School of magic carried `site_last_synced_at` stamps while not being on Saucepan. **That evidence was wrong.** All three are on the site, privately; Ine's "ready and private" had meant finished-and-private-visibility, and it was read as the `ready` status. There is in fact no known case of a lorebook being exported and not uploaded.
   - **The revert stands anyway, on a better reason.** Asked directly whether she wanted a reminder, Ine chose fully manual: **a lorebook accompanies a companion and is published with it**, so the status change happens while she is already posting the companion, and the only times a lorebook moves alone it is already posted. Auto-stamping would therefore fire on a transition she never forgets. Characters take `posted` from an explicit posting action (`markCharPostedInDraft`) and never from export; lorebooks follow the same rule. Do not re-add it.
@@ -1312,12 +1312,63 @@ What the sweep changed:
 
 ### What was deliberately left alone
 
-- **`collaboration_type` still maps `unlisted` to `private`.** It governs who may *contribute*, not who can see it, and no Saucepan export of an unlisted lorebook has ever been inspected to say what it should carry. Private is the conservative guess — it cannot accidentally widen access. **One line in `buildLoreExport` if an export ever settles it.**
+- **`collaboration_type` maps `unlisted` to `private`, and this is now confirmed rather than guessed.** Ine exported the unlisted Yoshimori & Yoshihito Setting lorebook in session 51 and it carries `"collaboration_type": "private"`. The conservative guess was right. It governs who may *contribute*, not who can see it.
 - **The character `published` test stays `status === 'posted' || access_level === 'public'`.** For characters `status` is the authority and is set explicitly, so an unlisted character that has not been posted correctly reads as unpublished.
 
 ### Verification
 
 All four gates were run against the real data file before and after, as sets: **identical membership on every one**, which is what `has_been_public` being redundant predicts. A synthetic unlisted record was then introduced and confirmed caught by each gate that should catch it.
+
+---
+
+## Saucepan Tag Ids — how they are learned, and what the id is made of
+
+### The tag picker makes verification possible at all
+
+Saucepan's tag field is **a search box over a fixed list, with no custom tags.** You type part of a display name, it filters, and you click a chip to add it. The backend id is never typed and never shown.
+
+**That is what makes an export trustworthy as evidence.** Because an invalid id cannot be entered, every id in a Saucepan export is a real, canonical id. A round-trip — put tags on a throwaway lorebook, export, diff the returned ids against `SAUCEPAN_TAGS` — is therefore a genuine test rather than an echo of what was typed.
+
+Two traps either side of that, both hit in session 51:
+
+- **Tagging in Lorekeeper and exporting from Lorekeeper proves nothing.** It returns Lorekeeper's own guesses unchanged. The tags must be applied on the site.
+- **A positive control is the wrong control.** Including two known-*correct* ids only shows the export is faithful, which was never in doubt. What would have been decisive is a known-*wrong* id. In the end the picker's behaviour settled it instead, and no negative control was needed — but the reasoning was only sound once that behaviour was known.
+
+**Content warning tags do not count against the 25-tag limit.** The picker says so: `0 / 25 tags · Content warning tags don't count.` So a verification batch can carry 25 ordinary tags *plus* every unconfirmed content warning for free.
+
+### An unsaved lorebook exports differently, and that is fine
+
+A lorebook created on Saucepan but never saved exports with `id` and `author_id` empty, no `posted_at`, `updated_at`, `has_been_public` or `hide_on_owner_profile`, and chapter ids shaped `chapter_<timestamp>_<random>` instead of UUIDs. A persisted one has all of them and UUID chapter ids.
+
+**Do not read the temp-id shape as "this came from Lorekeeper."** It was misread that way in session 51 and the conclusion was published before it was checked. Lorekeeper contains no `chapter_` string at all, and 740 of Ine's stored chapters carry that shape — it is Saucepan's. The cleaner tell is **`author_id`: Lorekeeper's lorebook model has no such field**, so anything carrying one came from the site.
+
+### What the id is actually made of
+
+**Display name, lowercased and snake_cased, plus a qualifier drawn from the tag's own description.** Checked against all seven of session 50's wrong guesses and it holds for all seven:
+
+| Display name | Id | Where the qualifier comes from |
+|---|---|---|
+| Nudist | `nudist_naturist` | "**Also known as naturists**: characters who prefer…" |
+| Masked | `masked_character` | "**Characters** who regularly wear a mask…" |
+| Sounding | `urethral_play_sounding` | "**Urethral play**: erotic stimulation…" |
+| Cult | `cult_high_control_group` | "Cults or **high-control groups** that exert…" |
+| Overstimulation | `sexual_overstimulation` | "**Sexual** stimulation beyond a character's…" |
+| Genital injury | `genital_injury_mutilation` | "Injury to or **mutilation** of genitalia" |
+| Conversion therapy | `conversion_therapy_identity_coercion` | "Conversion therapy or **identity coercion**…" |
+
+So **a tag whose description introduces a synonym or an alternative term is the one at risk**, and the description names the missing piece. Searching descriptions for *also known as* / *also called* / *including* catches four of the seven with three false alarms in 285 confirmed ids.
+
+This replaces the earlier heuristic — "a single short word with no underscore" — which turned out not to discriminate at all: 122 ids of exactly that shape were tested in session 51 and every one was correct.
+
+### Verification status
+
+**122 ids round-tripped against Saucepan in session 51, zero wrong.** Four batches: story genres and archetypes, archetypes, archetypes again, then every remaining content warning plus 25 kinks. `body_horror` was missed out of a list of 48 and confirmed on a retry.
+
+**Content Warnings is now fully verified.** That category and Kinks together produced four of the seven historical failures, so they were tested ahead of the rest.
+
+Of the ~443 ids never used and never tested, the description signal flags **five**, and four of those are session 50's, already corrected. **`possession` is the only untested id the signal flags.**
+
+**Recommendation: do not batch the remainder.** Low-risk by every measure now available, and the cost of a wrong id is one tag silently missing from one upload. Spend the effort on `possession` and on any tag whose description introduces a second term.
 
 ---
 
