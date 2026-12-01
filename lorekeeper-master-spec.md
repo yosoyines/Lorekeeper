@@ -1327,6 +1327,53 @@ All four gates were run against the real data file before and after, as sets: **
 
 ---
 
+## The Tropes Tool
+
+Ine's own curated romance-trope list, 281 entries, in the Tools panel as a roller.
+
+| Section | Entries |
+|---|---|
+| Relationship Setup | 86 |
+| Personality Pairing | 48 |
+| Plot Trope | 88 |
+| Hero Archetype | 59 |
+
+**A roller, not a browser.** Ine: *"I'd make it roll, I don't usually go looking for a
+specific trope."* There is deliberately no search box. **Roll all** is the main gesture and
+returns a whole premise — a setup, a pairing, a plot trope and an archetype together, in one
+`setState` so the four arrive as one thought rather than four renders.
+
+**One button, four sections**, modelled on `PersonalityTool` rather than four entries in the
+tools bar. That bar is already 22 buttons on a wrapping row, and a longer row is a longer
+scan every time *any* tool is reached, which is a real cost given Ine's nystagmus. Per-section
+Roll buttons mean nothing is lost.
+
+**`TROPE_SECTIONS` is data, and `TropesTool` never counts it.** Everything iterates, including
+the footer total, so a fifth list is a block of text in block 1 and no change to the component.
+`color` is optional and falls back to `var(--accent)`.
+
+**It ships in the public repo**, like `SAUCEPAN_TAGS` and unlike anything in `Companions/`.
+Checked with Ine before writing it: the entries are generic genre vocabulary and name none of
+her characters, worlds or notes, so they are not personal data. **A list that did name them
+would belong in `lorekeeper-data.json` instead.**
+
+**`rollDistinct(pool, current)` excludes the current value and picks from the remainder**,
+rather than re-rolling until it differs. A retry loop only makes a repeat *unlikely*, so
+"never repeats" cannot be asserted — the first version used twelve retries and a two-entry
+pool duly failed the test on the thirteenth coin flip. Filtering is exact, and the pools are
+at most 88 entries on a button click. A single-entry pool returns its one entry, which is the
+only honest answer there.
+
+**Not attached to companions.** Asked and declined: *"I like deciding what goes with which
+companion."* A trope field on the character would also mean a strip-list entry in the same
+edit, per the export rule.
+
+Overlap with the existing `GLOBAL_PLOT_ARCHETYPES` (99 entries) is **six of 281** — `Hidden
+heir`, `Amnesia`, `Mistaken identity`, `Body swap`, and near-matches on revenge and time
+travel — so the two pools were left separate rather than merged.
+
+---
+
 ## Field States — the three pills
 
 `c.field_state[key] = {done: bool, why: string}`. App-only, stripped from the companion

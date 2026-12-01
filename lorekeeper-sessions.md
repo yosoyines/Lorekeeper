@@ -890,3 +890,19 @@ One trap avoided by reading first: `UUID_RE` already existed further down block 
 ### Method note
 
 Two of this session's four items were specified correctly and still wrong in a way only execution revealed — the draft gate, and the variant nibble. Both were caught by tests written against her real data file rather than against fixtures. **The fixture would have been built from the same wrong assumption as the code.**
+
+### The Tropes tool, built from four answers
+
+Ine's trope list — 281 entries she had been keeping in a file — arrived with the message cut off mid-sentence: *"all the tropes I have saved, can be different tools:"*. Rather than ask what came after the colon, three checks first, two of which changed the build.
+
+**The app already had the shape.** `PersonalityTool` is a four-section roller with per-section Roll, Roll all, and Copy. Her four sections drop into it unchanged. **Proposing a new pattern when the codebase already contains the right one is how an app gets two ways to do everything.**
+
+**The overlap was worth measuring before proposing a merge.** Against the existing 99-entry `GLOBAL_PLOT_ARCHETYPES`, only six of her 281 collide. So the lists are genuinely separate material, and the obvious-sounding "fold these into the plot pool" would have been wrong.
+
+Four questions, four answers, no argument: one button not four; roll, not browse (*"I don't usually go looking for a specific trope"*); public repo is fine; keep it data-driven; and no, tropes do not attach to companions — *"I like deciding what goes with which companion."*
+
+Two things worth recording from the build itself.
+
+**The component went into block 2 first**, next to its `PersonalityTool` sibling, which is the full block at 72% of the Babel ceiling. Moved to block 4 before committing. Script blocks share one global scope and block 4 runs before the first render, so a component can live anywhere and be dispatched from anywhere — **"put it beside the similar thing" and "put it where there is room" conflict, and room wins.** Block 2 grew 0.4 KB in the end: the registry entry and the dispatch line, which do have to live there.
+
+**A probabilistic function cannot carry an absolute assertion.** `rollDistinct` first re-rolled up to twelve times to avoid repeating the previous entry, and the test asserting a two-entry pool always flips failed — correctly, at odds of about one in eight thousand per trial. The fix was not to loosen the test but to make the function exact: filter the current value out and pick from the remainder. **The test was right and the implementation was approximate**, which is the useful direction for that disagreement to resolve.

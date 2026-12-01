@@ -4059,6 +4059,142 @@ function renderMd(text) {
 
 const pick = arr => arr[Math.floor(Math.random()*arr.length)];
 
+// ── Romance tropes, Ine's own curated list ───────────────────────────────────
+// 281 entries in four sections, kept as data rather than four hardcoded pools so a
+// fifth section is a block of text here and nothing else. TropesTool iterates this;
+// it does not know how many sections there are. `color` is optional.
+//
+// These are generic genre vocabulary, not Ine's characters or notes, so they ship in
+// the public repo like SAUCEPAN_TAGS rather than living in her gitignored data.
+const TROPE_SECTIONS = [
+  {
+    key: "setup", label: "Relationship Setup", color: "var(--accent)",
+    items: [
+      "Enemies to lovers", "Rivals to lovers", "Bully romance", "Best friends to lovers",
+      "Childhood friends to lovers", "Strangers to lovers", "Roommates to lovers",
+      "Neighbors to lovers", "Boss/employee", "Coworkers to lovers", "Teacher/student",
+      "Professor/student", "Mentor/protégé", "Bodyguard/protectee", "Celebrity/bodyguard",
+      "Royal/commoner", "Billionaire/ordinary person", "Mafia boss/innocent outsider",
+      "Criminal/cop", "Detective/suspect", "Villain/hero", "Monster/human", "Vampire/human",
+      "Werewolf/human", "Angel/demon", "Demon/witch", "Pirate/captive", "Cowboy/city girl",
+      "Priest/temptation", "Doctor/patient", "Lawyer/client", "Soldier/civilian",
+      "Assassin/target", "Spy/mark", "Kidnapper/captive", "Arranged marriage",
+      "Marriage of convenience", "Fake dating", "Fake engagement", "Fake marriage",
+      "Green card marriage", "Accidental marriage", "Drunken Vegas marriage",
+      "Forced proximity", "One bed", "Snowed in", "Stranded together", "Road trip romance",
+      "Survival romance", "Island romance", "Locked in a room", "Cabin in the woods",
+      "“We have to pretend to be together”", "“We have to share a hotel room”",
+      "“There was only one tent”", "“We must kiss to maintain cover”",
+      "“We must dance together for plot reasons”",
+      "“We hate each other but everyone thinks we’re dating”", "Secret relationship",
+      "Forbidden romance", "Taboo romance", "Workplace affair", "Political marriage",
+      "Diplomatic hostage romance", "Rival heirs", "Enemy kingdoms", "Feuding families",
+      "Romeo and Juliet setup", "“I was hired to ruin you, but oops”",
+      "“I was sent to kill you, but oops”", "“I was blackmailing you, but feelings happened”",
+      "“I’m undercover and falling for the target”",
+      "“I’m your new step-something and this is messy”", "“My best friend’s sibling”",
+      "“My sibling’s best friend”", "“My ex’s parent”", "“My parent’s hot friend”",
+      "“My boss’s son/daughter”", "“My enemy’s child”", "“My ex’s rival”", "“My rival’s ex”",
+      "“My dead spouse’s sibling”", "“My fiancé’s best friend”",
+      "“The wedding planner and the groom/bride”", "“The nanny and the single parent”",
+      "“The tutor and the rich disaster”",
+    ]
+  },
+  {
+    key: "pairing", label: "Personality Pairing", color: "#a78bfa",
+    items: [
+      "Grumpy/sunshine", "Sunshine/sunshine but one is secretly broken", "Grumpy/grumpier",
+      "Ice queen/emotional golden retriever", "Cinnamon roll/dangerous killer",
+      "Soft girl/brutal man", "Brutal woman/gentle man", "Himbo/genius", "Nerd/jock",
+      "Popular loner", "Bad boy/good girl", "Good boy/bad girl", "Playboy/virgin",
+      "Virgin/rake", "Innocent heroine/corrupting hero", "Corrupt heroine/innocent hero",
+      "Prickly heroine/devoted simp", "Uptight perfectionist/chaotic flirt",
+      "Brooding duke/sassy governess", "Alpha male/brat", "Alpha female/obedient menace",
+      "Dom/sub", "Switch/switch power struggle", "Touch-starved monster/tender human",
+      "Emotionally constipated warrior/chatty healer", "Repressed noble/feral commoner",
+      "Stoic bodyguard/flamboyant celebrity", "Assassin who needs a nap/sunshine baker",
+      "Villain who melts only for them", "Morally grey love interest",
+      "“I hate everyone but you”", "“Who did this to you?”", "“I would burn the world for you”",
+      "“I don’t do love”", "“Love is weakness”", "“I’m too damaged for you”",
+      "“You deserve better”", "“I can fix him”", "“I can make him worse”", "“She can ruin me”",
+      "“He’s a walking red flag, but the flag is velvet”", "“Golden retriever with trauma”",
+      "“Black cat girlfriend”", "“Feral raccoon boyfriend”", "“Elegant menace”",
+      "“Soft dom with knives”", "“Mean dom with a tragic backstory”",
+      "“Sweetheart who could absolutely kill you”",
+    ]
+  },
+  {
+    key: "plot", label: "Plot Trope", color: "#34d399",
+    items: [
+      "Secret baby", "Surprise pregnancy", "Accidental pregnancy",
+      "Pregnancy from one night stand", "Pregnancy after breakup", "Hidden heir",
+      "Long-lost heir", "Secret royal", "Secret billionaire", "Secret mafia princess",
+      "Secret identity", "Amnesia", "Fake amnesia", "Selective amnesia",
+      "Lost memories of love", "Reincarnated lovers", "Past lives", "Soulmates", "Fated mates",
+      "Mate bond", "Rejected mates", "Second chance romance", "Exes to lovers",
+      "Divorcees to lovers", "Betrayal and reconciliation", "Revenge romance",
+      "“I seduced you for revenge”", "“I married you for revenge”",
+      "“I bought your company for revenge”", "“I ruined your family, but I love you”",
+      "Blackmail romance", "Debt repayment romance", "Auctioned bride", "Mail-order bride",
+      "Bought bride", "Captive bride", "Runaway bride", "Jilted bride", "Left at the altar",
+      "Contract relationship", "Contract pregnancy", "Baby contract",
+      "Breeding kink plot wearing a monocle", "Inheritance condition",
+      "“Must marry to inherit”", "“Must produce an heir”",
+      "“Grandma’s will forces us together”", "“The company depends on this fake marriage”",
+      "“The kingdom depends on this womb”", "“The pack needs an alpha pair”",
+      "“The mafia alliance requires marriage”", "“The prophecy says we must mate”",
+      "“The curse can only be broken by love”", "“The curse can only be broken by sex”",
+      "“The curse can only be broken by very specific emotional vulnerability”",
+      "Kidnapped by the wrong person", "Mistaken identity", "Twin swap", "Body swap",
+      "Time travel romance", "Portal fantasy romance", "Ghost romance", "Monster bridegroom",
+      "Beauty and the Beast setup", "Hades and Persephone setup", "Bluebeard setup",
+      "Phantom of the Opera setup", "Cinderella retelling", "Little Mermaid retelling",
+      "Dark fairy tale retelling", "Modern myth retelling", "“She’s the sacrifice”",
+      "“She’s the chosen bride”", "“She’s immune to his powers”",
+      "“She’s the only one who can calm him”", "“His touch kills everyone except her”",
+      "“Her blood is special”", "“Her scent drives him mad”", "“Her magic answers only to him”",
+      "“They’re bound by a spell”", "“They share dreams”", "“They feel each other’s pain”",
+      "“They can’t lie to each other”", "“They must stay within ten feet”",
+      "“They accidentally bonded”", "“They accidentally summoned each other”",
+      "“They accidentally got engaged by alien law”", "“Oops, ritual marriage”",
+    ]
+  },
+  {
+    key: "archetype", label: "Hero Archetype", color: "#f59e0b",
+    items: [
+      "Billionaire CEO", "Ruthless businessman", "Mafia don", "Bratva boss", "Cartel heir",
+      "Motorcycle club president", "Underground fighter", "Boxer", "Wrestler", "Soldier",
+      "Navy SEAL", "Bodyguard", "Assassin", "Spy", "Detective", "Sheriff", "Firefighter",
+      "Cowboy", "Ranch owner", "Pirate captain", "Highland warrior", "Viking", "Duke",
+      "Marquess", "Prince", "King", "Emperor", "Dark lord", "Vampire lord", "Alpha werewolf",
+      "Dragon shifter", "Demon king", "Orc warlord", "Alien commander", "Gladiator",
+      "Mercenary", "Fallen angel", "Priest with forbidden thoughts",
+      "Professor with cheekbones", "Surgeon with control issues", "Tattoo artist",
+      "K-pop idol-ish forbidden celebrity", "Actor", "Grumpy mechanic", "Small-town sheriff",
+      "Single dad", "Widower", "Playboy rake", "Reformed rake", "Tortured recluse",
+      "Scarred lord", "Beastly recluse", "Cold prince", "Evil king",
+      "Villain who is only tender in private", "Cinnamon roll giant",
+      "Morally grey “I own the city” man", "Man with a tragic piano",
+      "Man with a murder basement but soft eyes",
+    ]
+  },
+];
+
+// Rolling the same entry twice in a row reads as a broken button rather than chance,
+// and with 48 entries in the smallest section it happens often enough to notice.
+//
+// Excludes the current value and picks from what is left, rather than re-rolling until
+// it differs. A retry loop only makes a repeat UNLIKELY, so "never repeats" could not be
+// asserted — a two-entry pool failed that test on the thirteenth coin flip. Filtering is
+// exact, and the pools are at most 88 entries on a button click.
+// A single-entry pool falls back to itself, which is the only honest answer there.
+// Pure, so it can be tested without a component around it.
+function rollDistinct(pool, current) {
+  if (!pool || !pool.length) return null;
+  const others = pool.filter(function (x) { return x !== current; });
+  return pick(others.length ? others : pool);
+}
+
 const NAMES_NEUTRAL = ['Aiden','Alev','Ash','Avery','Blair','Cairo','Cameron','Cedar','Coda','Cypress','Dakota','Ember','Everest','Falco','Harbor','Haven','Indigo','Joss','Kai','Kendall','Lake','Lark','Lennon','Lumen','Maren','Marlowe','Morgan','Nova','Onyx','Pax','Quinn','Rayne','Reed','Remy','River','Roan','Rowan','Sage','Scout','Shiloh','Skye','Sol','Soren','Story','Storm','Sable','Theo','Vale','Winter','Zephyr'];
 
 const SURNAMES = ['Adeyemi','Alvarado','Ashford','Beaumont','Blackwell','Callahan','Castillo','Chen','Delacroix','Dimitriou','Espinoza','Ferreira','Fontaine','Gallagher','Hansson','Hayashi','Ibrahim','Johansson','Kaczmarek','Kaur','Khalil','Kim','Kowalski','Laurent','Lévesque','Malik','Marchetti','Mori','Nakamura','Navarro','Nguyen',"O'Brien",'Okafor','Osei','Park','Petrov','Qon','Reyes','Rosewood','Rousseau','Saito','Santos','Schmidt','Seo','Sharma','Tanaka','Thorne','Torres','Vance','Vasquez','Volkov','Walsh','Yamamoto','Yilmaz','Zhao'];
@@ -6913,6 +7049,7 @@ function ToolsPanel({data, currentChar}) {
     {id:'color',icon:'ti-palette',label:'Color'},
     {id:'diff',icon:'ti-scan',label:'Text Diff'},
     {id:'personality',icon:'ti-brain',label:'Personality'},
+    {id:'tropes',icon:'ti-masks-theater',label:'Tropes'},
     {id:'plot',icon:'ti-books',label:'Plot'},
     {id:'esper',icon:'ti-sparkles',label:'Esper Powers'},
     {id:'hockey',icon:'ti-trophy',label:'Hockey'},
@@ -7023,6 +7160,7 @@ function ToolsPanel({data, currentChar}) {
       {tool==='color'&&<ColorTool/>}
       {tool==='diff'&&<TextDiffTool/>}
       {tool==='personality'&&<PersonalityTool/>}
+      {tool==='tropes'&&<TropesTool/>}
       {tool==='plot'&&<PlotTool data={data}/>}
       {tool==='esper'&&<EsperTool/>}
       {tool==='western-zodiac'&&<WesternZodiacTool/>}
@@ -7991,6 +8129,7 @@ function TextDiffTool() {
   );
 }
 
+// ── Personality ───────────────────────────────────────────────────────────
 function PersonalityTool() {
   const [results, setResults] = useState({});
   const sections = [
@@ -14419,6 +14558,63 @@ function Modal({modal,setModal,data,update,setData,assignLore,assignChar,assignC
 // onMouseDown preventDefault on every button is load-bearing: without it mousedown blurs
 // the textarea, the selection collapses, and by the time onClick runs the command has
 // nothing to act on. The existing Highlight button does the same for the same reason.
+
+// ── Tropes ────────────────────────────────────────────────────────────────
+// A roller, not a browser. Ine: "I'd make it roll, I don't usually go looking for a
+// specific trope." So there is no search box — Roll all is the main gesture, and it
+// hands back a whole premise: a setup, a pairing, a plot trope and an archetype.
+//
+// Section-count-agnostic on purpose: everything here reads TROPE_SECTIONS, so adding a
+// fifth list means editing data in block 1 and nothing in this component.
+function TropesTool() {
+  const [results, setResults] = useState({});
+
+  const roll = (sec) => setResults(r => ({...r, [sec.key]: rollDistinct(sec.items, r[sec.key])}));
+
+  // One setState for the lot. Rolling each section separately would queue a render per
+  // section, and the point of Roll all is that the four arrive together as one premise.
+  const rollAll = () => setResults(r => {
+    const next = {};
+    TROPE_SECTIONS.forEach(sec => { next[sec.key] = rollDistinct(sec.items, r[sec.key]); });
+    return next;
+  });
+
+  const clear = () => setResults({});
+
+  const lines = () => TROPE_SECTIONS.filter(sec => results[sec.key])
+    .map(sec => sec.label + ": " + results[sec.key]);
+  const copyAll = () => navigator.clipboard.writeText(lines().join("\n"));
+
+  const any = Object.keys(results).some(k => results[k]);
+  const total = TROPE_SECTIONS.reduce((n, sec) => n + sec.items.length, 0);
+
+  return (
+    <div style={{display:'flex',flexDirection:'column',gap:8}}>
+      {TROPE_SECTIONS.map(sec => (
+        <div key={sec.key} style={{background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:'var(--r)',padding:10}}>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:6}}>
+            <span style={{fontSize:9,fontWeight:600,color:sec.color||'var(--accent)',textTransform:'uppercase',letterSpacing:'0.06em'}}>{sec.label} <span style={{color:'var(--text3)'}}>({sec.items.length})</span></span>
+            <button className="btn" style={{padding:'2px 8px',fontSize:10}} onClick={()=>roll(sec)}><i className="ti ti-refresh" style={{fontSize:10}}></i>Roll</button>
+          </div>
+          {results[sec.key]
+            ? <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:6}}>
+                <div style={{fontSize:13,fontWeight:600,color:'var(--text)',flex:1,lineHeight:1.4}}>{results[sec.key]}</div>
+                <button className="btn" style={{padding:'1px 6px',fontSize:10,flexShrink:0}} onClick={()=>navigator.clipboard.writeText(results[sec.key])} title="Copy this one"><i className="ti ti-copy" style={{fontSize:10}}></i></button>
+              </div>
+            : <div style={{fontSize:11,color:'var(--text3)',fontStyle:'italic'}}>Click Roll to generate</div>
+          }
+        </div>
+      ))}
+      <div style={{display:'flex',gap:6}}>
+        <button className="btn primary" style={{flex:1,justifyContent:'center'}} onClick={rollAll}><i className="ti ti-dice"></i>Roll all</button>
+        {any&&<button className="btn" style={{padding:'6px 10px'}} onClick={copyAll} title="Copy the whole premise"><i className="ti ti-copy"></i></button>}
+        {any&&<button className="btn" style={{padding:'6px 10px'}} onClick={clear} title="Clear"><i className="ti ti-x"></i></button>}
+      </div>
+      <div style={{fontSize:10,color:'var(--text3)',textAlign:'center'}}>{total} tropes across {TROPE_SECTIONS.length} sections</div>
+    </div>
+  );
+}
+
 
 function CharPills({charData, updChar}) {
   const [sel, setSel] = useState(null);
