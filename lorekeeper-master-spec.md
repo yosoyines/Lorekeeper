@@ -27,7 +27,8 @@ The split happened in session 37. This file had reached 220 KB, a third of it a 
 >
 > The recovery existed only by luck — an undelivered copy of the correct file, corroborated against `Notes\Standalones.md`. Do not rely on that happening twice.
 
-- **The repo is authoritative for source.** `github.com/yosoyines/Lorekeeper`, which matches `I:\Lorekeeper` — verify that at the start of a session rather than assuming it. The project also carries copies of `index.html`, `main.js`, `preload.js` and `package.json` as a fallback for when the repo is not reachable; **read source from the repo, but update those copies every session that changes source.** They had drifted to 776 KB against 952 KB by session 50, showing two Babel blocks where the file has four, which made every line number quoted from them wrong. A project copy that is behind is worse than none, because it reads as authoritative.
+- **The repo is authoritative for source.** `github.com/yosoyines/Lorekeeper`, which matches `I:\Lorekeeper` — verify that at the start of a session rather than assuming it. **Verify both halves of it: content match is not history match.** Hashing the files tells you the bytes agree; it says nothing about whether Ine's local `.git` has ever recorded them. Those drifted apart for weeks without a symptom — see *Three writers, one repo* below. The check is `git log --oneline -1` on her clone against the remote, alongside the hashes.
+  The project no longer carries source mirrors; they were retired in session 51 because maintaining duplicates of a pushed repo cost a great deal of reading per session. Before that they had drifted to 776 KB against 952 KB by session 50, showing two Babel blocks where the file has four, which made every line number quoted from them wrong. **A copy that is behind is worse than none, because it reads as authoritative** — which is the reason they are gone, and the reason not to reintroduce one.
 - Source now also includes `github-backup.js`, `github-ipc.js` (session 37) and `rclone-backup.js` (session 38).
 - `compile-check.js` sits at the repo root (session 45). Earlier versions of this file told the next session to run it while **the file did not exist** — it was written in a session, quoted here, and never saved. It needs a dev-only dependency that is deliberately NOT in `package.json`, because the app loads Babel from a CDN and must keep doing so: `npm install --no-save @babel/standalone@7.23.10`. It refuses to run against a version that does not match the one pinned in `index.html`, since otherwise it checks something the app will never execute.
 - `vendor/rclone/rclone.exe` is **not** in the repo and must be placed by hand before building — see Backup.
@@ -182,7 +183,7 @@ I:\Lorekeeper\
 - `image` — `{ relPath }` or `{ id }` (platform UUID)
 - `companion_profile_banner_image` — `{ relPath }` or `{ id }`
 - `portraits[]` — up to 10: `{ name, description, very_sus, relPath, data, image:{id} }` — `relPath` and `data` are app-only (local file reference / base64 cache); both are stripped from every Saucepan export (session 23)
-- `starting_scenarios[]` — `{ title, message, portrait_id }` (max 7500 chars each). `portrait_id` is the site's per-scenario portrait. Lorekeeper has no editor for it but does not lose it either: scenarios are passed through as whole objects rather than rebuilt field by field. A scenario created in Lorekeeper has `{title, message}` only.
+- `starting_scenarios[]` — `{ access_level, id, title, message, portrait_id, chat_use_count }` (max 7500 chars each). `portrait_id` is the site's per-scenario portrait; `chat_use_count` is site telemetry. Lorekeeper has no editor for any of them but does not lose them either: scenarios are passed through as whole objects rather than rebuilt field by field, and `buildCompanionExport` maps off only `lk_id`. A scenario created in Lorekeeper has `{title, message, lk_id}` only — so a locally authored scenario and an imported one leave in different shapes. **`access_level` is per-scenario visibility, added by Saucepan after session 48 — see Scenario access below.**
 - `formatting_instructions`, `advanced_prompt`, `example_dialogue`
 - `access_level`, `open_definition`, `external_model_policy`, `group_chat_policy`, `soundcloud_url`
 - `locked_starting_message`, `unlocked_portraits`
@@ -218,11 +219,31 @@ Both are editable on the character Settings tab, in a row below Access Level. `g
 
 **`hidden_fields` was half-fixed.** Session 35k added it to the folder-scan path but not to paste-import, so the same JSON produced different records depending on how it entered the app. Now in all four.
 
-#### Follower-only scenarios are not in the export (session 48)
+#### Scenario access IS in the export (session 48 superseded, verified 4 December 2026)
 
-Saucepan can mark an individual starting scenario as visible to followers only. **That flag is not in the companion JSON.** A companion with one follower-only scenario and one public one exports two scenario objects that are byte-identical in shape, and nothing at the top level encodes it either — `hidden_fields` is companion-level and `locked_starting_message` is a different setting.
+Session 48 examined a companion with one follower-only scenario and one public one, found the two scenario objects byte-identical, and concluded the flag was not in the JSON. **That was true then. Saucepan has since added it** — which is exactly the condition that entry named: *do not propose this again unless a future export actually carries one.* It does.
 
-So it cannot be round-tripped, only mirrored locally, and Ine has chosen to keep setting it by hand on the site rather than track a local-only copy. **Do not propose a follower-only field again** unless a future export actually carries one. If one is ever added to Lorekeeper it must be stripped from the export inside the scenario objects — `buildCompanionExport` only strips at the top level, and the site rejects unrecognised enum values strictly enough that an unknown key is a real risk.
+The field is `starting_scenarios[].access_level`. The site control is **Scenario access**, labelled *"choose who can start a chat with this scenario"*, with four options:
+
+| Site menu | JSON value | Meaning |
+|---|---|---|
+| Public | `public` **[verified]** | anyone who can chat with the companion can start here |
+| Followers | `followers` **[verified]** | followers can start here; others see a preview but cannot start it |
+| Collaborators | *not verified* | people the companion has been shared with can start here |
+| Private | *not verified* | only the owner can start here |
+
+**Two of the four values are verified against a real export. The other two are menu labels and must not be guessed into code** — same rule as the tag ids: set one on a companion, export, read the value back.
+
+**Nothing is being lost today.** All four import paths pass scenarios through whole (`starting_scenarios: obj.starting_scenarios || existing.starting_scenarios`) and the export maps off only `lk_id`, so `access_level` already round-trips untouched. This is **not** a fifth instance of the importers-are-allowlists drift.
+
+**The session-48 instruction to strip it is now exactly backwards.** That instruction assumed a Lorekeeper-only mirror field. This is a real site field, so it must be *preserved* on export — which it already is. Do not add it to any strip list.
+
+What is still missing is an editor: Lorekeeper cannot set scenario access, the same gap `portrait_id` has. Build it only if Ine wants it; she has been setting it on the site by choice.
+
+**Two platform validation rules found while verifying this**, neither previously recorded, both able to block a save:
+
+- **At least one scenario must be public.** Setting the only scenario to Followers raises *"Add more public scenarios (0 public, 1 follower-only)"*.
+- **A public scenario must be longer than a follower-only one.** Verbatim: *"Public scenarios need more text than follower-only scenarios (68 characters public, 207 follower-only)."* It compares character counts, so a short public scenario beside a long gated one will not save.
 
 ### Lorebook
 - `id`, `world_id` (null = standalone), `name`, `short_description`
@@ -472,6 +493,9 @@ This matters for the real use case of restoring from a Saucepan companion-backup
 Previously, importing a companion from a folder discarded two things it shouldn't have:
 - **Portrait UUID** — `obj.image.id` (the platform UUID, present in any site export) was being thrown away in favor of rebuilding `image` from a locally-matched file path only. Now: if the import JSON has `image.id`, it's preserved; local file path is only used as a fallback when there's no UUID.
 - **Posted date** — characters imported with `access_level: 'public'` correctly got `status: 'posted'`, but `posted_dates` was left empty, requiring a manual "Add Posted Date" afterward. Now: if the character is posted and has no local posted date yet, one is derived from the import's `posted_at` (or `updated_at` as fallback).
+  > **That derivation is unsound, proven 4 December 2026.** `posted_at` is a *creation* stamp, not a publication one. A companion created on Saucepan as `private`, `has_been_public: false`, never public for one second, came back with `posted_at` set **68 microseconds after `created_at`** — and a later save moved `updated_at` while leaving `posted_at` untouched. The spec already said this for lorebooks (all 32 carry one, two are genuine drafts); it is now confirmed at the source for companions, so the character importer is wrong in the same way and no longer only "probably".
+  >
+  > `sitePostedDates` (`src/index.html`, the Companions-folder scan) therefore fills the posted date with the date the record was first persisted on Saucepan. That equals the publication date only if Ine creates a companion on the site at the moment she publishes it. **Whether that is true of her workflow is a question for her, not an inference** — the check is comparing `posted_at` against `posted_dates[0]` across her posted companions. The companion profile page compounds the confusion by displaying "Posted: 6 minutes ago" on a private companion.
 - **`updated_at`** was being overwritten with `now()` on every import instead of using the site's actual value — this silently broke every future "local newer" comparison for that item. Now uses `obj.updated_at` from the import.
 
 ### Image Storage Audit
@@ -2250,6 +2274,26 @@ vendor/
 **`lorekeeper-data.pretty.json` must stay in this list** — it is the git-diffable copy written into `DATA_DIR` for the *backup* repo, and `DATA_DIR` is this repo's working tree. Without the ignore it shows up as an untracked ~21 MB file every session.
 Note: `Templates\` and `Notes\` were added June 19 (new auto-save folders). `lorekeeper-data.lastgood.json` and `*.SUSPICIOUS.json` are the safety-net files from the Data Safety Architecture section — also personal data, also excluded. `lorekeeper-data.preshrink-*.json` (session 32, from `saveDataAllowShrink`'s pre-write snapshot) added the same way — full character data, same as the others.
 
+### Three writers, one repo — and only two of them move git
+
+This is the structural reason Ine's local repository fell eight sessions behind without a symptom, found 5 December 2026 when a push was rejected.
+
+| Writer | What it advances | What it leaves alone |
+|---|---|---|
+| Claude's container clone — commit and push | the **remote** | her disk, her local `.git` |
+| Claude's bridge writes — `device_commit_files` | her **working tree** | her local `.git`, the remote |
+| Ine running git herself | her local `.git` | nothing, it is the only writer that reconciles |
+
+A session doing its normal job runs the first two. Her working tree gets the new bytes and the remote gets the new commits, and her local `.git` is untouched by either. **Every session widens the gap in silence**, because the files on her disk are correct, `git status` shows them clean, and nothing asks whether her HEAD still matches the remote. It surfaced only when she tried to push and was rejected.
+
+**Hash agreement is not history agreement.** When this was diagnosed, 15 of her 17 tracked files were byte-identical to the remote and the two that differed were the two edited that night — the content was fine. Her `HEAD` was on a 7 November commit that **does not exist in the remote's history at all**.
+
+**Why it does not exist: the remote's history was restarted on 28 November.** Root commit `eb9ca29`, dated 28 November, adds all 17 files from nothing, and the whole branch is 44 commits with nothing older. Some session re-initialised the repository and pushed that as the new history. **Nothing in the sessions log records it happening**, which is its own lesson: a session that rewrites history must say so in the log, because the next person to hit the consequence is working months later with no idea the ground moved.
+
+**The consequence for recovery.** Her branch and the remote share no common ancestor, so `git pull` does not conflict — it refuses outright with *refusing to merge unrelated histories*. The fix is `git reset --soft origin/main`, which moves the branch pointer and touches neither index nor working tree, so her files cannot change. **Tag the old HEAD first** (`git tag pre-reset-<date>`); abandoning an unrelated history is not the same as fast-forwarding along a shared one, and the reflog expires.
+
+**What to do at the start of a session, in one line:** ask her for `git log --oneline -1` and compare it to the remote's HEAD before assuming her repository is current. If it does not match, she is not behind — check whether the histories are even related before recommending anything.
+
 ### Reliable update workflow — run every session, in this exact order
 
 **1. Check status first, before touching anything:**
@@ -2261,9 +2305,11 @@ Read the output. `modified:` = changed tracked files. `Untracked files:` should 
 
 **2. Stage exactly the source + doc files — never `git add .`:**
 ```powershell
-git add .gitignore src/index.html src/main.js src/preload.js lorekeeper-master-spec.md README.md package.json package-lock.json
+git add .gitignore README.md package.json package-lock.json compile-check.js start.bat start-silent.vbs assets/icon.ico assets/icon.png src/index.html src/main.js src/preload.js src/github-backup.js src/github-ipc.js src/rclone-backup.js lorekeeper-master-spec.md lorekeeper-sessions.md
 ```
 `git add .` is risky here because it would also try to add anything not yet in `.gitignore` — safer to always list files explicitly. Git silently skips any file in this list that has no changes, so it's safe to run every time even if not everything changed.
+
+**This list was stale until 4 December 2026, and the way it failed was silent.** It named 8 paths while `git ls-files` returned 17 — missing `lorekeeper-sessions.md`, the three session-37/38 source files, `compile-check.js`, both launchers and both icons. Because git skips unchanged files without complaint, a session that updated the sessions log would have committed the spec, dropped the log, and shown a clean `git status` afterwards. **Re-check this list against `git ls-files` whenever a tracked file is added.**
 
 **3. Commit with a description of what actually changed:**
 ```powershell
