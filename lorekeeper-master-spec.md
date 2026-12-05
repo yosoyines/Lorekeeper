@@ -611,7 +611,7 @@ It is **not** written on every autosave — stringifying tens of MB is far too s
 
 The pretty file lands in `DATA_DIR`, which is the **source** repo's working tree, so it must stay in the source repo's `.gitignore`.
 
-At 33 MB it is by far the largest thing in the backup, and the only file the API sends in full on most runs — measured at 15-20 seconds. If it ever becomes a problem the fix is to stop committing it: the per-item files already hold everything it contains.
+At about **4.4 MB** (4,451,952 bytes, 5 December 2026) it is still the largest single thing in the backup and the only file the API sends in full on most runs. **It used to be 33 MB**, and several passages in this file were written at that size — session 46 emptied every base64 blob out of the data file, which shrank this copy with it. The 15-20 second upload figure dates from the 33 MB era and has not been re-measured. If it ever becomes a problem the fix is to stop committing it: the per-item files already hold everything it contains.
 
 ### When a backup runs
 - **The button**, on the Import/Export page.
@@ -804,6 +804,18 @@ The seven-parameter fit also produced a **negative newline weight**, which is ph
 `chars/4`, the usual rule of thumb, is tuned for plain English prose and breaks badly on card markdown. Measured at ~2600 tokens of dense markdown (tables, `###`, `**`, `{{macros}}`, dividers) it reads 1953 — a 25% **under**count, so a card at its cap would look like it had 650 tokens to spare. On pure prose it overcounts by 23% in the other direction.
 
 The shipped form models what a BPE tokenizer actually does: short common words cost one token regardless of length, long words split roughly per 4 chars, runs of punctuation collapse, newlines are cheap.
+
+### One place still uses `chars/4`, and the argument against it is already written down
+
+`ChapterChip` (`src/index.html`, the lorebook chapter picker) estimates with `Math.round((ch.text||'').length / 4)`. About 150 lines below it, the Assistant's context readout carries this comment:
+
+> `estimateTokens`, not `length/4`: chapter text is markdown-heavy, where `chars/4` undercounts by ~25% — the exact direction that hides an overflow until it happens.
+
+— and the line under that comment correctly calls `estimateTokens`. **The reasoning was written, applied once, and not applied to the other site.** That is two rules from *Working Method* at the same time: an argument written down in a comment has to be applied to the line beneath it, and when the same logic exists in several places, consolidate rather than fix each copy.
+
+**The user-visible effect**: the chips you choose chapters from read ~25% low on markdown-heavy chapters, while the budget total beneath them is correct. The two numbers on one screen disagree, and the picker is wrong in the direction that hides an overflow — the precise failure the comment names.
+
+**The fix is one line** (`estimateTokens(ch.text||'')` in `ChapterChip`), but it changes a displayed number, so it needs `node compile-check.js` and a look at the picker on screen. Recorded 5 December 2026, not yet changed.
 
 ### Consequence of the recalibration
 
@@ -2064,7 +2076,7 @@ Lorekeeper as full local backup and source of truth — independent of Saucepan.
 **Scope decisions already made:**
 - **No Saucepan import/export from the phone.** Editing and creating only. This removes the worst risk on the table: the phone would otherwise need its own copy of the export strip list, and the two would drift silently until an import was rejected months later. Export stays a desktop action where the rules already live.
 - **Sideloaded APK.** No Play Store. Rebuild and reinstall by hand; fine for one user.
-- **Per-item files, not the main JSON.** The phone never reads `lorekeeper-data.pretty.json` (now 33 MB and desktop-authoritative). It works with individual item files, kilobytes each.
+- **Per-item files, not the main JSON.** The phone never reads `lorekeeper-data.pretty.json` (about 4.4 MB since the session-46 base64 purge, and desktop-authoritative). It works with individual item files, kilobytes each.
 - **Never used concurrently.** Realistic worst case is forgetting to close one app, not genuine simultaneous editing. This is what makes the whole design tractable.
 - **Storage is not a constraint** (~160 GB free on device). Images are already excluded from the repo, so the whole corpus is small.
 
@@ -2115,7 +2127,7 @@ Confirmed working end to end, not merely read in the code. Kept here rather than
 
 **Token meter** — calibrated against Saucepan's own numbers (session 35o). It had been undercounting the site by about 6%, so cards now read roughly 6% higher than they used to. The caps did not move; they finally measure the same thing the site measures.
 
-**Backup over the GitHub API** (session 37) — first run uploaded 1 file of 176, recognising the 175 the script route had already pushed as identical, which proves the hash comparison works against a repository it did not create. The 32.9 MB pretty data file uploads in 15-20 seconds. A repeat run reports no changes instantly. Files on the remote that Lorekeeper does not own — `ComfyUI/`, `LMStudio/`, `README.md`, the sync scripts — are left untouched.
+**Backup over the GitHub API** (session 37) — first run uploaded 1 file of 176, recognising the 175 the script route had already pushed as identical, which proves the hash comparison works against a repository it did not create. The 32.9 MB pretty data file uploads in 15-20 seconds. *(Both figures are as measured in session 37. That file is about 4.4 MB today — the session-46 purge shrank it — so the timing is a historical record, not a current expectation.)* A repeat run reports no changes instantly. Files on the remote that Lorekeeper does not own — `ComfyUI/`, `LMStudio/`, `README.md`, the sync scripts — are left untouched.
 
 **Posting through the dashboard banner** (9 October 2026) — a scheduled character posted from the banner and went public. This was the last piece of Stage 0 that needed a real cycle rather than more code.
 
@@ -2271,7 +2283,7 @@ vendor/
 
 **`assets/` is deliberately tracked.** `icon.ico` and `icon.png` are committed on purpose — they are small, stable, and the NSIS installer build needs them present to reproduce without regenerating. An earlier version of this block listed `assets/`, `*.ico`, `*.png` and `*.svg` as excluded, which was wrong; the real file has never excluded them. Do not add those patterns back.
 
-**`lorekeeper-data.pretty.json` must stay in this list** — it is the git-diffable copy written into `DATA_DIR` for the *backup* repo, and `DATA_DIR` is this repo's working tree. Without the ignore it shows up as an untracked ~21 MB file every session.
+**`lorekeeper-data.pretty.json` must stay in this list** — it is the git-diffable copy written into `DATA_DIR` for the *backup* repo, and `DATA_DIR` is this repo's working tree. Without the ignore it shows up as an untracked multi-megabyte file every session — ~21 MB when that line was written, about 4.4 MB now.
 Note: `Templates\` and `Notes\` were added June 19 (new auto-save folders). `lorekeeper-data.lastgood.json` and `*.SUSPICIOUS.json` are the safety-net files from the Data Safety Architecture section — also personal data, also excluded. `lorekeeper-data.preshrink-*.json` (session 32, from `saveDataAllowShrink`'s pre-write snapshot) added the same way — full character data, same as the others.
 
 ### Three writers, one repo — and only two of them move git
@@ -2314,7 +2326,7 @@ This is the house failure mode wearing different clothes — *a field standing i
 cd I:\Lorekeeper
 git status
 ```
-Read the output. `modified:` = changed tracked files. `Untracked files:` should only ever show data/backup files (`lorekeeper-data.json`, `lorekeeper-data.lastgood.json`, etc) — if `src/index.html`, `src/main.js`, `src/preload.js`, or `lorekeeper-master-spec.md` show up as untracked rather than modified, something is wrong (e.g. a fresh clone, or `.gitignore` swallowed them by mistake) — stop and investigate before proceeding.
+Read the output. `modified:` = changed tracked files. `Untracked files:` should show data/backup files (`lorekeeper-data.json`, `lorekeeper-data.lastgood.json`, etc) **plus two known exceptions: `audit-app.md` and `audit-spec.md`, which are neither tracked nor ignored.** Those two have sat in the working tree since session 35 and a `git add .` would publish them to a public repository — decide whether they belong in the repo or in `.gitignore`, because right now they are protected only by the habit of never running `git add .`. Anything else — if `src/index.html`, `src/main.js`, `src/preload.js`, or `lorekeeper-master-spec.md` show up as untracked rather than modified, something is wrong (e.g. a fresh clone, or `.gitignore` swallowed them by mistake) — stop and investigate before proceeding.
 
 **2. Stage exactly the source + doc files — never `git add .`:**
 ```powershell
