@@ -2326,7 +2326,7 @@ This is the house failure mode wearing different clothes — *a field standing i
 cd I:\Lorekeeper
 git status
 ```
-Read the output. `modified:` = changed tracked files. `Untracked files:` should show data/backup files (`lorekeeper-data.json`, `lorekeeper-data.lastgood.json`, etc) **plus two known exceptions: `audit-app.md` and `audit-spec.md`, which are neither tracked nor ignored.** Those two have sat in the working tree since session 35 and a `git add .` would publish them to a public repository — decide whether they belong in the repo or in `.gitignore`, because right now they are protected only by the habit of never running `git add .`. Anything else — if `src/index.html`, `src/main.js`, `src/preload.js`, or `lorekeeper-master-spec.md` show up as untracked rather than modified, something is wrong (e.g. a fresh clone, or `.gitignore` swallowed them by mistake) — stop and investigate before proceeding.
+Read the output. `modified:` = changed tracked files. `Untracked files:` should only ever show data/backup files (`lorekeeper-data.json`, `lorekeeper-data.lastgood.json`, etc) — if `src/index.html`, `src/main.js`, `src/preload.js`, or `lorekeeper-master-spec.md` show up as untracked rather than modified, something is wrong (e.g. a fresh clone, or `.gitignore` swallowed them by mistake) — stop and investigate before proceeding.
 
 **2. Stage exactly the source + doc files — never `git add .`:**
 ```powershell
