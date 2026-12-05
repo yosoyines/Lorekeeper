@@ -2286,13 +2286,26 @@ This is the structural reason Ine's local repository fell eight sessions behind 
 
 A session doing its normal job runs the first two. Her working tree gets the new bytes and the remote gets the new commits, and her local `.git` is untouched by either. **Every session widens the gap in silence**, because the files on her disk are correct, `git status` shows them clean, and nothing asks whether her HEAD still matches the remote. It surfaced only when she tried to push and was rejected.
 
-**Hash agreement is not history agreement.** When this was diagnosed, 15 of her 17 tracked files were byte-identical to the remote and the two that differed were the two edited that night — the content was fine. Her `HEAD` was on a 7 November commit that **does not exist in the remote's history at all**.
+**Hash agreement is not history agreement.** When this was diagnosed, 15 of her 17 tracked files were byte-identical to the remote and the two that differed were the two edited that night — the content was fine, and her `HEAD` was still eight sessions back on 7 November.
 
-**Why it does not exist: the remote's history was restarted on 28 November.** Root commit `eb9ca29`, dated 28 November, adds all 17 files from nothing, and the whole branch is 44 commits with nothing older. Some session re-initialised the repository and pushed that as the new history. **Nothing in the sessions log records it happening**, which is its own lesson: a session that rewrites history must say so in the log, because the next person to hit the consequence is working months later with no idea the ground moved.
+**The recovery** is `git reset --soft origin/main`, which moves the branch pointer and touches neither index nor working tree, so her files cannot change. Tag the old HEAD first (`git tag pre-reset-<date>`) — costs nothing and the reflog expires in thirty days. **Then `git reset` with no arguments**, because `--soft` leaves the index holding whatever was staged before, which then shows as both "to be committed" and "not staged" at once: the same two files in both lists, each cancelling the other. A mixed reset clears the index to HEAD and leaves the working tree alone.
 
-**The consequence for recovery.** Her branch and the remote share no common ancestor, so `git pull` does not conflict — it refuses outright with *refusing to merge unrelated histories*. The fix is `git reset --soft origin/main`, which moves the branch pointer and touches neither index nor working tree, so her files cannot change. **Tag the old HEAD first** (`git tag pre-reset-<date>`); abandoning an unrelated history is not the same as fast-forwarding along a shared one, and the reflog expires.
+**What to do at the start of a session, in one line:** ask her for `git log --oneline -1` and compare it to the remote's HEAD before assuming her repository is current.
 
-**What to do at the start of a session, in one line:** ask her for `git log --oneline -1` and compare it to the remote's HEAD before assuming her repository is current. If it does not match, she is not behind — check whether the histories are even related before recommending anything.
+### The container clone is SHALLOW — never reason about history from it
+
+`add_repo` clones with a depth limit. **`git log` in the container stops at the shallow boundary, and every file looks like it was added in the boundary commit**, because the parent is not present to diff against. On 5 December this produced a confident, wrong, and nearly permanent claim: that the repository's history had been restarted on 28 November, root commit `eb9ca29`, 44 commits with nothing older. `eb9ca29` is the shallow boundary, not a root. The real history runs straight back through it, and Ine's 7 November `HEAD` was an ordinary ancestor the whole time.
+
+**Check before believing any history claim from the container:**
+
+```bash
+git rev-parse --is-shallow-repository   # true means git log is lying about depth
+cat .git/shallow                        # the boundary commit, which is NOT a root
+```
+
+The tell was also in Ine's own terminal and was read past: `git fetch` printed `fc60c58..405c127`, and **two dots is the fast-forward form.** Unrelated histories print `[new branch]` or a forced `...` update. One character of punctuation carried the whole answer.
+
+This is the house failure mode wearing different clothes — *a field standing in for a fact nobody recorded*. "The oldest commit I can see" was taken for "the root commit", exactly as `posted_at` was taken for a publication date and non-emptiness for doneness. **It also overruled a correct diagnosis**: the session being reviewed had said she was simply behind, which was right.
 
 ### Reliable update workflow — run every session, in this exact order
 
