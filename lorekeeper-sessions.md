@@ -1038,3 +1038,24 @@ timing is the part a fixture cannot prove — that one needs Ine's eyes.
 **Noticed, not changed:** on a book that size a common search term produces a chip per
 matching chapter, which could be hundreds. Pre-existing, and not worth touching without Ine
 saying it bothers her.
+
+### Shipped to git, not to disk
+
+Ine restarted Lorekeeper and the saucepan-link pill was still auto-green on a brand new
+draft. Nothing was wrong with the fix: all four edits had been committed and pushed and none
+of them had been written to `I:\Lorekeeper`. The closing message told her to `git pull`,
+which is the one step of the four in **What Claude keeps current** that is not Claude's to
+delegate — disk is item 2 and it is unconditional. Her clone sat at `faf58d8`, one commit
+behind the pair, so the running app was the pre-fix file and the restart proved nothing.
+
+Written back and hash-verified afterwards: `src/index.html`, `lorekeeper-master-spec.md`,
+`lorekeeper-sessions.md`, `.gitignore`. Two things to carry forward. **A commit is not a
+delivery** — the file Ine runs is the file on her disk, and git is a record of what should be
+there, not evidence that it is. And **"restart the app" and "pull then restart" are different
+instructions**, so a fix report that asks for the second has already conceded that disk was
+skipped; writing the files is less work than writing the sentence.
+
+Also worth noting for future hash checks: `index.html` on her disk is **LF**, while the two
+markdown documents are **CRLF** (2,392 and 960 CR lines, the same counts measured on
+5 December). Both normalise identically; only the raw byte hashes differ. Files Claude writes
+land as written and can be hashed raw — it is git touching them afterwards that converts.
