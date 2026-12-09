@@ -439,10 +439,95 @@ Quick Info sidebar shows: World, Status, Content rating, Access, Scenarios count
 
 ## Lorebook Detail (tabs)
 1. **Chapters** — chapter list (left) + editor (right); add/delete chapters; **drag-and-drop reordering** (added session 18 — was click-to-select only, no way to reorder without manually re-creating chapters); each chapter has a title and a markdown body
-2. **Settings** — name, short description, world, **Status** (Draft/Ready — app-only, not sent to the site, added session 18 to fill a gap where new lorebooks had no way to signal "still in progress" since `access_level` only has private/public), Access Level, Definition Protection, auto-save filename, tags
-3. **Export** — Export JSON and Export MD, both with warnings (added session 18 — previously only characters had pre-export warnings; lorebooks silently exported with a missing image UUID, no tags, or Open definition protection with no nudge). MD preview toggle, fixed session 18 (previously the preview button called a hardcoded no-op — see `lorekeeper-sessions.md`). Export tab is now full-width (fixed session 19 — `.export-panel` CSS, shared by this, `CollExportPanel`, and `CharExportTab`, had a leftover `max-width:600px` that made the tab look half-width on a wide page).
+2. **Chunks** — the retrieval linter, added session 55. See **Lorebook Chunking** below.
+3. **Settings** — name, short description, world, **Status** (Draft/Ready — app-only, not sent to the site, added session 18 to fill a gap where new lorebooks had no way to signal "still in progress" since `access_level` only has private/public), Access Level, Definition Protection, auto-save filename, tags
+4. **Export** — Export JSON and Export MD, both with warnings (added session 18 — previously only characters had pre-export warnings; lorebooks silently exported with a missing image UUID, no tags, or Open definition protection with no nudge). MD preview toggle, fixed session 18 (previously the preview button called a hardcoded no-op — see `lorekeeper-sessions.md`). Export tab is now full-width (fixed session 19 — `.export-panel` CSS, shared by this, `CollExportPanel`, and `CharExportTab`, had a leftover `max-width:600px` that made the tab look half-width on a wide page).
 
 Quick Info sidebar shows: World, **Status** (added session 18), Access, Chapters count, Updated date. **Image ID field, fixed session 19:** the cover image UUID field used to be `readOnly` and only rendered at all if a UUID already existed (`{lore.image_id && <div>...}`) — meaning there was no way to ever set one in the first place, only to view/copy one that somehow already got there. Now a real editable input matching the character "paste UUID…" pattern.
+
+## Lorebook Chunking and the Chunks tab (session 55)
+
+A chunk is Saucepan's unit of retrieval — the thing handed to the roleplay model — and until
+this tab existed there was no way to see where the boundaries fell without opening the book
+on the site. The rule is in `loreChunks()` in block 1, and **it was verified against
+Saucepan's own Chunks view, not inferred from the documentation.** That distinction is the
+whole reason this section exists.
+
+### The rule, and the three gaps the documentation leaves
+
+Saucepan documents *"a chunk is created when there are double newlines, or a divider `---`"*
+and *"`<br>` will be ignored by the chunking algorithm"*. True, and incomplete:
+
+| Construct | Effect |
+|---|---|
+| a **truly empty** line | splits |
+| **three or more contiguous hyphens** on a line | splits, and the rule line is removed |
+| a line of **spaces or tabs** | **does not split** — the whitespace stays inside the chunk |
+| `<br>` | removed; does not split. Alone between two blank lines it yields **no chunk at all** |
+| `***`, `___`, `- - -`, `--` | removed; **do not split** |
+| a heading line | does not split |
+
+**Every chunk is prefixed `[Chapter title]: ` by the site and the prefix counts toward the
+chunk's tokens.** `loreChunkSize()` includes it, so a long chapter name shows up as a tax on
+every chunk in that chapter.
+
+A first simulator guessed all three gaps, and guessed every one of them the same direction.
+It reported the library at 12,581 chunks and 29% fragmented; the verified figures are
+**12,277 and 15%**, and the defect it named loudest — The Concordance at 60% too small, with
+three-character chunks — **did not exist**. Those were whitespace-only lines and stray `<br>`
+tags counted as content. **Do not re-derive this rule from Saucepan's documentation; it is
+not all there.** Full account in the engine reference §16, in the Claude project.
+
+**One trap inside the implementation.** `LORE_FAKEHR_RE` consumes its own newline, as
+`(?:\n|$)` rather than `$`. Replacing a non-splitting rule line with an empty string leaves
+an empty line behind, which *is* a boundary — so removing a construct that does not split
+would create the split it was supposed not to make. The live probe caught it: the site
+returned 2 chunks where the first implementation returned 6.
+
+All four regexes are `/g`. **Never call `.test()` on them** — a `/g` regex carries `lastIndex`
+between calls and alternates true/false on the same string, the trap already documented
+against `UUID_RE`.
+
+### What the tab reports, and what it will repair
+
+Thresholds are the guide's own — *"not 57, not 2800"* — with a hard band above 1,200 where
+the documented failure, the chunk being dropped from the context entirely, stops being
+theoretical. `LORE_CHUNK_MIN` 150, `LORE_CHUNK_MAX` 800, `LORE_CHUNK_HARD` 1200.
+
+| Finding | What it means | Fix or flag |
+|---|---|---|
+| **whitespace** | a paragraph break holding a space or tab, so it never split | **mechanical fix** |
+| **fakerule** | `***` or `___` used as a section break | **mechanical fix** (replaced with `---`) |
+| **big** | over `LORE_CHUNK_MAX` | flag and jump only |
+| **small** | under `LORE_CHUNK_MIN`, advisory | flag and jump only |
+
+**The split between fix and flag is deliberate and should stay.** A paragraph break with a
+space in it is never intentional, so the repair is unambiguous. Where an oversized chunk
+should break is editorial, and a wrong split produces two chunks that each fail to stand
+alone — worse than the one chunk that was merely too long. `<notcontext>` chunks are skipped
+for size, since they never reach the model.
+
+### Why the whitespace finding is the valuable one
+
+It is invisible. The line looks blank in every editor, including Saucepan's, and it is the
+reason most oversized chunks are oversized. Measured across her library: **141 stray lines in
+22 chapters of four books**, and stripping them takes the library from 533 oversized chunks
+to 505. Per book:
+
+| Book | chunks | median | over 800 |
+|---|---|---|---|
+| Vharuun and Ustheron | 20 → **75** | 1,328 → **263** | 12 → **0** |
+| Shinsengumi Characters | 66 → 122 | 268 → 267 | 8 → **0** |
+| The Sanctuary | 38 → 67 | 466 → 299 | 9 → **1** |
+| Shinsengumi World | 100 → 101 | 363 → 362 | 4 → 4 |
+
+Vharuun was effectively one chunk per chapter. **Verified non-destructive across all 36
+books**: every non-blank line survives byte-identical and in order, and only those 22
+chapters change at all.
+
+The lists are capped at `LORE_LINT_SHOWN` (40) per group. Book of Yokai alone produces 1,045
+small findings and rendering them all would stall the tab for a report nobody reads past the
+first screen.
 
 ## Collection Detail (tabs)
 1. **Edit** — name, description (labeled "Description" in the UI; stored internally as `definition`, see Collection data model), world, access level, tags, auto-save filename, character picker. **Image ID field, added session 19:** collections had no editable UUID field at all anywhere in the app — only a checklist warning telling you it was missing, with nothing to actually fix it. Added an Image ID card matching the lorebook/character pattern.

@@ -4410,6 +4410,133 @@ function collFindFields(c) {
   ];
 }
 
+// ── Lorebook chunking, and the linter over it ───────────────────────────────
+// VERIFIED 9 December 2026 against Saucepan's own Chunks view — a throwaway draft on the
+// alt account, two runs, every construct isolated on its own line. Saucepan documents the
+// rule as "a chunk is created when there are double newlines, or a divider ---", with
+// "<br> will be ignored by the chunking algorithm". That is true and INCOMPLETE, and the
+// three cases it never mentions all inflate a naive chunk count:
+//
+//   a line of spaces or tabs    does NOT split. It looks blank in any editor and is not a
+//                               boundary; the whitespace stays inside the chunk.
+//   <br> alone between blanks   yields NO chunk. The block empties out and is dropped,
+//                               rather than becoming a tiny one.
+//   *** ___ - - - --            removed from the text, and none of them split. Only
+//                               hyphens divide, and only three or more of them.
+//   --- or longer               splits, and the rule line itself is removed.
+//
+// A simulator that guessed those three reported this library at 12,581 chunks and 29%
+// fragmented; the real figures are 12,277 and 15%, and the defect it named loudest did
+// not exist. Do not re-derive this rule from the documentation — it is not all there.
+//
+// One more thing the documentation omits: the site prefixes every chunk with
+// "[Chapter title]: " and counts that prefix in the chunk's tokens, so a long chapter
+// name is paid once per chunk in that chapter. loreChunkSize() includes it.
+//
+// Full account in the engine reference, §16.
+//
+// These four are /g for use with .replace and .match. NEVER call .test() on them — a /g
+// regex carries lastIndex between calls and alternates true/false on the same string,
+// which is the trap already documented against UUID_RE.
+const LORE_HR_RE     = /^[ \t]*-{3,}[ \t]*$/gm;
+// The trailing \n? is load-bearing. Replacing a fake rule with an empty string leaves an
+// EMPTY LINE behind, which is a boundary — so removing a non-splitting construct would
+// create the split it was supposed not to make. Caught by the live probe: the site
+// returned 2 chunks where this returned 6. The line has to go with its newline.
+const LORE_FAKEHR_RE = /^[ \t]*(?:\*{3,}|_{3,}|-{2}|(?:[-*_][ \t]){2,}[-*_])[ \t]*(?:\n|$)/gm;
+const LORE_BR_RE     = /<br\s*\/?>/gi;
+const LORE_WSLINE_RE = /^[ \t]+$/gm;
+
+function loreChunks(text) {
+  const t = String(text || '').replace(/\r\n/g, '\n')
+    .replace(LORE_HR_RE, '\n\n')
+    .replace(LORE_FAKEHR_RE, '');
+  const out = [];
+  t.split(/\n\n+/).forEach(function (seg) {
+    const s = seg.replace(LORE_BR_RE, '').trim();
+    if (s) out.push(s);
+  });
+  return out;
+}
+
+// What the model actually receives for one chunk, prefix included.
+function loreChunkSize(chunkText, chapterTitle) {
+  return ('[' + (chapterTitle || '') + ']: ').length + String(chunkText || '').length;
+}
+
+// Measured across all 36 of Ine's books: 15% of chunks fall under 150 characters and 4%
+// exceed 800. The thresholds are the guide's own ("not 57, not 2800"), with a hard band
+// above 1200 because that is where the documented failure — the chunk being dropped from
+// the context entirely — stops being theoretical. Small is advisory on purpose: 15% of a
+// 12,000-chunk library is not a cleanup project, and a short fact can be a whole chunk.
+const LORE_CHUNK_MAX  = 800;
+const LORE_CHUNK_HARD = 1200;
+const LORE_CHUNK_MIN  = 150;
+
+// Returns a flat list of findings. kind is one of:
+//   whitespace  a paragraph break with a stray space or tab in it, so it never split.
+//               MECHANICALLY FIXABLE and the highest-value finding in the set, because
+//               it is invisible in an editor and it is why most oversized chunks are
+//               oversized. Measured 9 December: 141 of these across four books, sitting
+//               inside 35 chunks, 27 of which exceed 800 characters.
+//   fakerule    *** or ___ used as a section break. Reads as a divider, is not one.
+//               Mechanically fixable. Zero instances in her library today; kept as a
+//               cheap guard rather than because it has ever fired.
+//   big         over LORE_CHUNK_MAX. FLAG ONLY — where a concept breaks is an editorial
+//               call and a wrong split produces two chunks that each fail to stand alone.
+//   small       under LORE_CHUNK_MIN. Flag only, advisory severity.
+// <notcontext> chunks are skipped for size: they never reach the model, so their length
+// cannot cost anything.
+function loreLint(lore) {
+  const out = [];
+  (lore && lore.content || []).forEach(function (ch, ci) {
+    const title = (ch && ch.title) || ('Chapter ' + (ci + 1));
+    const raw = String((ch && ch.text) || '').replace(/\r\n/g, '\n');
+    const ws = raw.match(LORE_WSLINE_RE);
+    if (ws && ws.length) out.push({kind:'whitespace', sev:'fix', ci:ci, title:title, count:ws.length});
+    const fake = raw.match(LORE_FAKEHR_RE);
+    if (fake && fake.length) out.push({kind:'fakerule', sev:'fix', ci:ci, title:title, count:fake.length});
+    loreChunks(raw).forEach(function (c, qi) {
+      if (c.toLowerCase().indexOf('<notcontext>') !== -1) return;
+      const n = loreChunkSize(c, title);
+      if (n > LORE_CHUNK_MAX) out.push({kind:'big', sev:(n > LORE_CHUNK_HARD ? 'error' : 'warn'), ci:ci, qi:qi, title:title, chars:n, text:c});
+      else if (n < LORE_CHUNK_MIN) out.push({kind:'small', sev:'info', ci:ci, qi:qi, title:title, chars:n, text:c});
+    });
+  });
+  return out;
+}
+
+// Book-wide numbers for the summary line. Median rather than mean: a handful of 4,000
+// character chunks drags a mean somewhere no real chunk sits.
+function loreChunkStats(lore) {
+  const sizes = [];
+  (lore && lore.content || []).forEach(function (ch, ci) {
+    const title = (ch && ch.title) || ('Chapter ' + (ci + 1));
+    loreChunks((ch && ch.text) || '').forEach(function (c) {
+      if (c.toLowerCase().indexOf('<notcontext>') === -1) sizes.push(loreChunkSize(c, title));
+    });
+  });
+  sizes.sort(function (a, b) { return a - b; });
+  return {
+    count: sizes.length,
+    median: sizes.length ? sizes[Math.floor(sizes.length / 2)] : 0,
+    big: sizes.filter(function (n) { return n > LORE_CHUNK_MAX; }).length,
+    small: sizes.filter(function (n) { return n < LORE_CHUNK_MIN; }).length
+  };
+}
+
+// The two mechanical repairs. Both return new text; neither is applied without Ine
+// pressing the button, and both are scoped to one chapter so a bad call costs one undo
+// rather than a book. Stripping a whitespace-only line turns it into a real blank line,
+// which SPLITS the chunk it was sitting in — that is the point, and it is why the fix
+// changes chunk counts.
+function loreFixWhitespaceLines(text) {
+  return String(text || '').replace(/\r\n/g, '\n').replace(LORE_WSLINE_RE, '');
+}
+function loreFixFakeRules(text) {
+  return String(text || '').replace(/\r\n/g, '\n').replace(LORE_FAKEHR_RE, '---\n');
+}
+
 // Models routinely wrap the whole prompt in quotes despite being told not to.
 function stripWrappingQuotes(t) {
   let r = (t||'').trim();
@@ -9781,7 +9908,7 @@ function LorePage({lorebook,data,update,exportLore,initialTab,importJSON,setModa
     updLore(l=>{l.image_data=r.base64;});
   };
 
-  const tabs=[['chapters','Chapters'],['settings','Settings'],['export','Export']];
+  const tabs=[['chapters','Chapters'],['chunks','Chunks'],['settings','Settings'],['export','Export']];
 
   return (
     <div>
@@ -9834,12 +9961,134 @@ function LorePage({lorebook,data,update,exportLore,initialTab,importJSON,setModa
           </div>
           {loreFindOpen&&<FindBar fields={loreFindFields(lore)} q={loreFindQ} setQ={setLoreFindQ} setTab={setLoreTab} placeholder="Find in chapters…" onGo={f=>{if(f&&f.write&&f.write.kind==='chapter')setChapterIdx(f.write.idx);}} onReplace={edits=>updLore(l=>{edits.forEach(e=>applyFieldWrite(l, e.write, e.text));})} onClose={()=>{setLoreFindOpen(false);setLoreFindQ('');}}/>}
           {loreTab==='chapters'&&<LoreChaptersTab lore={lore} updLore={updLore} activeIdx={chapterIdx} setActiveIdx={setChapterIdx} goTo={goChapter}/>}
+          {loreTab==='chunks'&&<LoreChunksTab lore={lore} updLore={updLore} goChapter={goChapter} setLoreTab={setLoreTab}/>}
           {loreTab==='settings'&&<LoreSettingsTab lore={lore} updLore={updLore} data={data} onBack={onBack} update={update} setModal={setModal}/>}
           {loreTab==='export'&&<LoreExportPanel lorebook={lore} exportLore={exportLore} exportLoreMd={()=>{const lines=["# "+(lore.name||"Lorebook")];if(lore.short_description){lines.push("");lines.push(lore.short_description);}(lore.content||[]).forEach(ch=>{lines.push("");lines.push("## "+(ch.title||"Untitled"));if(ch.text)lines.push(ch.text);});const safeName=(lore.name||"lorebook").replace(/[^a-zA-Z0-9_-]/g,"_");window.lorekeeper.exportFile({defaultName:safeName+"-lorebook.md",content:lines.join("\n"),folder:"Lorebooks"});}} loreMdPreview={loreMdPreview} setLoreMdPreview={setLoreMdPreview} buildLoreMd={()=>{const lines=["# "+(lore.name||"Lorebook")];(lore.content||[]).forEach(ch=>{lines.push("");lines.push("## "+(ch.title||"Untitled"));if(ch.text)lines.push(ch.text);});return lines.join("\n");}} importJSON={async()=>{const content=await window.lorekeeper.importFile();if(!content)return;try{const json=JSON.parse(content);setModal({type:'confirm-update-lore',obj:json,existing:lore});}catch{alert('Invalid JSON file.');}}} update={update}/>}
         </div>
       </div>
     </div>
   );
+}
+
+// The Chunks tab. Lorekeeper's answer to the one thing the editor here could not show:
+// where the retrieval boundaries actually fall. The rule it runs on was verified against
+// Saucepan's own Chunks view rather than inferred — see the comment above loreChunks.
+//
+// Flag versus fix, deliberately split. Stray whitespace lines and fake rules are
+// mechanical: a paragraph break with a space in it is never intentional, so the repair is
+// unambiguous and gets a button. Oversized and undersized chunks are editorial — where a
+// concept breaks is a judgement, and a wrong split makes two chunks that each fail to
+// stand alone, which is worse than the one that was too long. Those only flag and jump.
+//
+// The lists are capped. Book of Yokai alone produces 1,045 small findings, and rendering
+// them all would stall the tab for a report nobody reads past the first screen.
+const LORE_LINT_SHOWN = 40;
+
+function LoreChunksTab({lore, updLore, goChapter, setLoreTab}) {
+  const [showSmall, setShowSmall] = useState(false);
+  const stats = loreChunkStats(lore);
+  const findings = loreLint(lore);
+  const strays = findings.filter(function (f) { return f.kind === 'whitespace'; });
+  const fakes  = findings.filter(function (f) { return f.kind === 'fakerule'; });
+  const bigs   = findings.filter(function (f) { return f.kind === 'big'; }).sort(function (a, b) { return b.chars - a.chars; });
+  const smalls = findings.filter(function (f) { return f.kind === 'small'; }).sort(function (a, b) { return a.chars - b.chars; });
+  const strayLines = strays.reduce(function (a, f) { return a + f.count; }, 0);
+  const fakeLines  = fakes.reduce(function (a, f) { return a + f.count; }, 0);
+
+  const go = function (ci) { setLoreTab('chapters'); goChapter(ci); };
+  const fixOne = function (ci, kind) {
+    updLore(function (l) {
+      const ch = (l.content || [])[ci];
+      if (!ch) return;
+      ch.text = kind === 'whitespace' ? loreFixWhitespaceLines(ch.text) : loreFixFakeRules(ch.text);
+    });
+  };
+  const fixAll = function (kind) {
+    updLore(function (l) {
+      (l.content || []).forEach(function (ch) {
+        ch.text = kind === 'whitespace' ? loreFixWhitespaceLines(ch.text) : loreFixFakeRules(ch.text);
+      });
+    });
+  };
+
+  const cell = {fontSize:11,color:'var(--text3)'};
+  const box = {background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:'var(--r)',padding:'6px 8px',fontSize:11,lineHeight:1.5,whiteSpace:'pre-wrap',maxHeight:110,overflow:'auto',fontFamily:'monospace',color:'var(--text2)',marginTop:4};
+
+  const row = function (f, tone) {
+    return <div key={f.kind + f.ci + '-' + f.qi} style={{borderTop:'1px solid var(--border)',padding:'7px 0'}}>
+      <div style={{display:'flex',gap:8,alignItems:'center'}}>
+        <span style={{fontSize:11,fontWeight:600,color:tone}}>{f.chars} chars</span>
+        <span style={cell}>{f.title} {'\u00b7'} chunk {f.qi + 1}</span>
+        <button className="btn" style={{marginLeft:'auto',fontSize:10,padding:'2px 7px'}} onClick={function () { go(f.ci); }}>Open chapter</button>
+      </div>
+      <div style={box}>{f.text.length > 420 ? f.text.slice(0, 420) + '\u2026' : f.text}</div>
+    </div>;
+  };
+
+  return <div style={{display:'flex',flexDirection:'column',gap:10}}>
+    <div className="info-card">
+      <h4>Chunks</h4>
+      <div className="info-row"><span className="label">Total</span><span className="value">{stats.count}</span></div>
+      <div className="info-row"><span className="label">Median size</span><span className="value">{stats.median} chars</span></div>
+      <div className="info-row"><span className="label">Over {LORE_CHUNK_MAX}</span><span className="value" style={{color:stats.big?'var(--amber)':'inherit'}}>{stats.big}</span></div>
+      <div className="info-row"><span className="label">Under {LORE_CHUNK_MIN}</span><span className="value">{stats.small}</span></div>
+      <div style={{fontSize:10,color:'var(--text3)',marginTop:6,lineHeight:1.5}}>
+        Sizes include the {'"[chapter title]: "'} prefix the site adds to every chunk, because the model is charged for it.
+      </div>
+    </div>
+
+    {strayLines > 0 && <div className="info-card" style={{borderColor:'var(--amber)'}}>
+      <h4>{strayLines} paragraph {strayLines === 1 ? 'break that does not break' : 'breaks that do not break'}</h4>
+      <div style={{fontSize:11,color:'var(--text2)',lineHeight:1.6}}>
+        {strayLines === 1 ? 'One line' : 'These lines'} looks blank but holds a space or a tab, which Saucepan does not treat as a chunk boundary {'\u2014'} so the paragraphs on either side are sitting in the same chunk. Stripping the whitespace splits them, which is almost certainly what was meant.
+      </div>
+      <button className="btn" style={{marginTop:8,fontSize:11}} onClick={function () { fixAll('whitespace'); }}>
+        <i className="ti ti-wand"></i>Fix all {strayLines} in this book
+      </button>
+      {strays.map(function (f) {
+        return <div key={'ws' + f.ci} style={{borderTop:'1px solid var(--border)',padding:'6px 0',display:'flex',gap:8,alignItems:'center'}}>
+          <span style={cell}>{f.title}</span>
+          <span style={{fontSize:11,color:'var(--amber)'}}>{f.count}</span>
+          <button className="btn" style={{marginLeft:'auto',fontSize:10,padding:'2px 7px'}} onClick={function () { go(f.ci); }}>Open</button>
+          <button className="btn" style={{fontSize:10,padding:'2px 7px'}} onClick={function () { fixOne(f.ci, 'whitespace'); }}>Fix</button>
+        </div>;
+      })}
+    </div>}
+
+    {fakeLines > 0 && <div className="info-card" style={{borderColor:'var(--amber)'}}>
+      <h4>{fakeLines} {fakeLines === 1 ? 'divider that divides nothing' : 'dividers that divide nothing'}</h4>
+      <div style={{fontSize:11,color:'var(--text2)',lineHeight:1.6}}>
+        Only three or more hyphens split a chunk. {'`***`'}, {'`___`'} and spaced dashes are deleted from the text without splitting, so they read as a section break and are not one. Fixing replaces them with {'`---`'}.
+      </div>
+      <button className="btn" style={{marginTop:8,fontSize:11}} onClick={function () { fixAll('fakerule'); }}>
+        <i className="ti ti-wand"></i>Fix all {fakeLines} in this book
+      </button>
+    </div>}
+
+    {bigs.length > 0 && <div className="info-card">
+      <h4>{bigs.length} over {LORE_CHUNK_MAX} characters</h4>
+      <div style={{fontSize:11,color:'var(--text2)',lineHeight:1.6}}>
+        A chunk too large for the context budget can be dropped from the prompt entirely, which is worse than a chunk that is merely weak. Where to break one is a judgement, so these are flagged rather than fixed {'\u2014'} add a blank line where the concept actually changes.
+      </div>
+      {bigs.slice(0, LORE_LINT_SHOWN).map(function (f) { return row(f, f.sev === 'error' ? 'var(--red)' : 'var(--amber)'); })}
+      {bigs.length > LORE_LINT_SHOWN && <div style={{fontSize:10,color:'var(--text3)',paddingTop:6}}>Showing the {LORE_LINT_SHOWN} largest of {bigs.length}.</div>}
+    </div>}
+
+    {smalls.length > 0 && <div className="info-card">
+      <h4>{smalls.length} under {LORE_CHUNK_MIN} characters</h4>
+      <div style={{fontSize:11,color:'var(--text2)',lineHeight:1.6}}>
+        Advisory. A chunk that cannot be understood on its own is unlikely to be retrieved, but a short fact can legitimately be a whole chunk {'\u2014'} this is a list to read, not a list to clear. Join two with {'`<br>`'} rather than deleting the blank line, if they belong together.
+      </div>
+      {!showSmall && <button className="btn" style={{marginTop:8,fontSize:11}} onClick={function () { setShowSmall(true); }}>Show the smallest {Math.min(LORE_LINT_SHOWN, smalls.length)}</button>}
+      {showSmall && smalls.slice(0, LORE_LINT_SHOWN).map(function (f) { return row(f, 'var(--text3)'); })}
+      {showSmall && smalls.length > LORE_LINT_SHOWN && <div style={{fontSize:10,color:'var(--text3)',paddingTop:6}}>Showing the {LORE_LINT_SHOWN} smallest of {smalls.length}.</div>}
+    </div>}
+
+    {findings.length === 0 && <div className="info-card">
+      <h4>Nothing to report</h4>
+      <div style={{fontSize:11,color:'var(--text2)'}}>Every chunk in this book sits between {LORE_CHUNK_MIN} and {LORE_CHUNK_MAX} characters, with no stray whitespace lines and no dividers that do not divide.</div>
+    </div>}
+  </div>;
 }
 
 function LoreChaptersTab({lore, updLore, activeIdx, setActiveIdx, goTo}) {

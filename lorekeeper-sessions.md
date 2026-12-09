@@ -1109,3 +1109,58 @@ editor, which means only for the owner.
 
 The engine reference §16, §22 and §23 are rewritten against the probes; the roadmap entry is
 rebuilt on the corrected numbers and is now ready to build from.
+
+### The chunk linter, built
+
+Ine dropped the long-chapter-title check — her call, and it was the weakest of the five — and
+asked the question the design turned on: **can it correct, or only flag?**
+
+Both, and the split is the design. Two findings are mechanical and get a button; two are
+editorial and only flag. A paragraph break with a space in it is never intentional, so
+stripping the space is unambiguous. Where an oversized chunk should break is a judgement, and
+a wrong split yields two chunks that each fail to stand alone, which is worse than the one
+chunk that was merely too long. A linter that offered to split prose would be solving the
+easy half of the problem and creating the hard half.
+
+**The whitespace finding turned out to be the oversized finding.** 141 stray lines sit in 22
+chapters of four books, and the chunks containing them are oversized *because* the break
+failed. Stripping them:
+
+| Book | chunks | median | over 800 |
+|---|---|---|---|
+| Vharuun and Ustheron | 20 → **75** | 1,328 → **263** | 12 → **0** |
+| Shinsengumi Characters | 66 → 122 | 268 → 267 | 8 → **0** |
+| The Sanctuary | 38 → 67 | 466 → 299 | 9 → **1** |
+| Shinsengumi World | 100 → 101 | 363 → 362 | 4 → 4 |
+
+Vharuun and Ustheron was running at **one chunk per chapter** with a median of 1,328
+characters. Twenty chunks for a whole book, every one of them too big to be retrieved
+reliably. Nothing in the editor would have shown her that, which is the argument for the tab
+in one line.
+
+**A real bug, caught by the live probe rather than by review.** The first implementation
+removed a non-splitting rule line (`***`, `___`, `--`) by replacing it with an empty string —
+which leaves an *empty line* behind, and an empty line is a boundary. So removing a construct
+that must not split created the split it was supposed not to make. The site returned 2 chunks
+for the divider probe where the code returned 6. `LORE_FAKEHR_RE` now consumes its own
+newline. **The probe transcripts were kept and run as fixtures precisely so this class of
+error cannot survive**, and it is the second time in two sessions that a chunking assumption
+has been wrong in the direction of more chunks.
+
+Fixing that then broke it the other way for one round: dropping `$` for `\n?` removed the
+end-of-line anchor, so `-{2}` began matching the first two characters of any line starting
+with a dash, and the library went from 0 fake rules to 626. `(?:\n|$)` keeps both properties.
+Worth recording because both errors compiled, both looked right, and only the fixture caught
+either.
+
+**Verification, since there is no test environment.** The pure functions were lifted out of
+`index.html` by string slicing and run against the real data file: both live probe
+transcripts reproduce the site's chunk counts exactly (5 and 2), the library figures match
+the measurements, and the whitespace fix is non-destructive across all 36 books — every
+non-blank line survives byte-identical and in order, and only those 22 chapters change. The
+panel was then server-rendered against The Sanctuary, Ashenfall Escape, Book of Yokai and
+Roulette rules, plus an empty book and a clean one. `compile-check` passes; block 3 went 43%
+to 45%, block 1 71% to 72%.
+
+**Not verified, and it cannot be from here:** that the tab looks right and the Fix buttons
+behave in the running app. That needs Ine's machine, which was offline when this was built.
