@@ -9832,7 +9832,7 @@ function LorePage({lorebook,data,update,exportLore,initialTab,importJSON,setModa
               <button className="btn" style={{fontSize:11,padding:'3px 8px'}} disabled={chapterCount<2} onClick={()=>goChapter(chapterIdx+1)} title="Next chapter (Alt+Down)">Next<i className="ti ti-chevron-right"></i></button>
             </div>}
           </div>
-          {loreFindOpen&&<FindBar fields={loreFindFields(lore)} q={loreFindQ} setQ={setLoreFindQ} setTab={setLoreTab} placeholder="Find in chapters…" onReplace={edits=>updLore(l=>{edits.forEach(e=>applyFieldWrite(l, e.write, e.text));})} onClose={()=>{setLoreFindOpen(false);setLoreFindQ('');}}/>}
+          {loreFindOpen&&<FindBar fields={loreFindFields(lore)} q={loreFindQ} setQ={setLoreFindQ} setTab={setLoreTab} placeholder="Find in chapters…" onGo={f=>{if(f&&f.write&&f.write.kind==='chapter')setChapterIdx(f.write.idx);}} onReplace={edits=>updLore(l=>{edits.forEach(e=>applyFieldWrite(l, e.write, e.text));})} onClose={()=>{setLoreFindOpen(false);setLoreFindQ('');}}/>}
           {loreTab==='chapters'&&<LoreChaptersTab lore={lore} updLore={updLore} activeIdx={chapterIdx} setActiveIdx={setChapterIdx} goTo={goChapter}/>}
           {loreTab==='settings'&&<LoreSettingsTab lore={lore} updLore={updLore} data={data} onBack={onBack} update={update} setModal={setModal}/>}
           {loreTab==='export'&&<LoreExportPanel lorebook={lore} exportLore={exportLore} exportLoreMd={()=>{const lines=["# "+(lore.name||"Lorebook")];if(lore.short_description){lines.push("");lines.push(lore.short_description);}(lore.content||[]).forEach(ch=>{lines.push("");lines.push("## "+(ch.title||"Untitled"));if(ch.text)lines.push(ch.text);});const safeName=(lore.name||"lorebook").replace(/[^a-zA-Z0-9_-]/g,"_");window.lorekeeper.exportFile({defaultName:safeName+"-lorebook.md",content:lines.join("\n"),folder:"Lorebooks"});}} loreMdPreview={loreMdPreview} setLoreMdPreview={setLoreMdPreview} buildLoreMd={()=>{const lines=["# "+(lore.name||"Lorebook")];(lore.content||[]).forEach(ch=>{lines.push("");lines.push("## "+(ch.title||"Untitled"));if(ch.text)lines.push(ch.text);});return lines.join("\n");}} importJSON={async()=>{const content=await window.lorekeeper.importFile();if(!content)return;try{const json=JSON.parse(content);setModal({type:'confirm-update-lore',obj:json,existing:lore});}catch{alert('Invalid JSON file.');}}} update={update}/>}
@@ -10137,7 +10137,7 @@ function CharactersPage({data,setSelectedChar}) {
 // Counting matches is not enough; the point is to land on them. Each occurrence is
 // addressable, and jumping selects it inside the real field so the browser highlights
 // and scrolls to it — there is no way to paint a highlight inside a textarea otherwise.
-function FindBar({fields, q, setQ, onClose, setTab, placeholder, onReplace}) {
+function FindBar({fields, q, setQ, onClose, setTab, placeholder, onReplace, onGo}) {
   const needle = q.trim().toLowerCase();
   const [cur, setCur] = useState(0);
   // Replace is only offered when the host page passed an onReplace — the field
@@ -10210,13 +10210,23 @@ function FindBar({fields, q, setQ, onClose, setTab, placeholder, onReplace}) {
     setCur(wrapped);
     const spot = spots[wrapped];
     setTab(spot.field.tab);
+    // A tab is not always enough to reach the match. The lorebook chapters tab mounts ONE
+    // chapter at a time, so switching to it leaves the matched chapter unopened and the
+    // lookup below finds nothing — the chip changed tab and then appeared to ignore the
+    // click, and next/prev never highlighted anything. Characters and collections render
+    // every target on their tab, so they pass no onGo and are unaffected.
+    if (onGo) onGo(spot.field);
     // The tab may not be mounted yet; identify the field by its exact value, which is
     // unambiguous even when several chapters are on screen at once.
-    setTimeout(()=>{
+    // A single attempt at 60ms was enough while every target was already mounted. Once
+    // onGo can switch chapter, the textarea may not exist yet on the first look, so retry
+    // a few times before giving up rather than silently doing nothing.
+    let tries = 0;
+    const attempt = () => {
       const nodes = Array.prototype.slice.call(document.querySelectorAll('textarea, input[type="text"]'));
       let el = null;
       for(let n=0;n<nodes.length;n++){ if(nodes[n].value === spot.field.text){ el = nodes[n]; break; } }
-      if(!el) return;
+      if(!el) { if(++tries < 4) setTimeout(attempt, 80 * tries); return; }
       el.focus();
       try { el.setSelectionRange(spot.pos, spot.pos + needle.length); } catch(e) { return; }
       // Counting newlines is not enough: a single unbroken paragraph wraps into many
@@ -10250,7 +10260,8 @@ function FindBar({fields, q, setQ, onClose, setTab, placeholder, onReplace}) {
       const target = offset - (el.clientHeight / 2);
       el.scrollTop = target > 0 ? target : 0;
       if(el.scrollIntoView) el.scrollIntoView({block:'nearest'});
-    }, 60);
+    };
+    setTimeout(attempt, 60);
   };
 
   const jumpField = (f) => {

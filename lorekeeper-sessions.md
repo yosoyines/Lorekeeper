@@ -1012,3 +1012,29 @@ moment git touches a file. Measured 5 December: spec 2,392 bytes larger with exa
 characters, sessions log 960 and 960. A write verified straight after Claude writes it is
 still sound; it is a hash taken **after a pull** that reads a false failure. `.gitignore` also
 carried `Timelines/` twice, now once.
+
+**Find and replace reached lorebook matches but could not show them.** Ine: clicking a chip
+on a character jumps to the match; on a lorebook it changed tab and then appeared to do
+nothing, leaving her to open the chapter by hand and then step through next/prev to find the
+word again.
+
+`FindBar.go()` called `setTab(field.tab)` and then, 60ms later, looked for a `textarea` whose
+`.value` equalled the field text. For characters and collections every target is mounted on
+its tab, so that worked. **The lorebook chapters tab mounts one chapter at a time**, so the
+matched chapter's textarea did not exist, the lookup returned null, and `go()` returned
+silently — no focus, no selection, no scroll, and no error either.
+
+Two changes. `FindBar` takes an optional `onGo(field)`, called right after `setTab`, and the
+lorebook page passes one that sets `chapterIdx` from `write.idx`; characters and collections
+pass none and are untouched. And the element lookup now retries three times with a widening
+delay instead of giving up after one frame, since the textarea cannot exist until after the
+chapter switch has rendered.
+
+Verified against the real **Book of Yokai**, 594 chapters: `loreFindFields` builds 595
+descriptors, a word occurring in exactly one chapter resolves to `{kind:"chapter", idx:593}`,
+`onGo` selects 593, and the short-description field leaves the chapter index alone. The DOM
+timing is the part a fixture cannot prove — that one needs Ine's eyes.
+
+**Noticed, not changed:** on a book that size a common search term produces a chip per
+matching chapter, which could be hundreds. Pre-existing, and not worth touching without Ine
+saying it bothers her.
