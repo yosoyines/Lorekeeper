@@ -2317,6 +2317,35 @@ function isSaucepanLink(v) {
   return /^https:\/\/saucepan\.ai\/companion\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(String(v || "").trim());
 }
 
+// The companion's id ON SAUCEPAN, which is NOT always its id here.
+//
+// A companion built in Lorekeeper first gets a local uuid, and Saucepan assigns its own
+// when it is uploaded. From then on the two ids differ permanently. Measured across her
+// 82 characters: 46 carry a link whose uuid equals the local id (those were imported
+// FROM the site), 17 differ, and 19 have no link at all. So for roughly a fifth of her
+// characters — every one she authored here and then posted — matching an incoming
+// Saucepan file by `id` alone can never succeed.
+//
+// `source_url` already records the mapping. This reads it.
+function saucepanIdOf(char) {
+  if (!char || !isSaucepanLink(char.source_url)) return '';
+  const found = extractUuids(String(char.source_url));
+  return found.length === 1 ? found[0].toLowerCase() : '';
+}
+
+// Which local character an imported companion JSON refers to. Local id first, because an
+// imported-from-Saucepan character has both and they agree; then the Saucepan link.
+// Returns null rather than guessing by name — two characters can share a name, and a
+// wrong match here overwrites the wrong card.
+function findCharForImport(chars, jsonId) {
+  const id = String(jsonId || '').trim().toLowerCase();
+  if (!id) return null;
+  const list = chars || [];
+  return list.find(function (c) { return String(c.id || '').toLowerCase() === id; })
+      || list.find(function (c) { return saucepanIdOf(c) === id; })
+      || null;
+}
+
 // Banner UUID actually used on export. A manually pasted id always wins; otherwise the
 // companion inherits the banner of any community collection it belongs to, so shared
 // collection art doesn't have to be re-uploaded per companion on the site.
@@ -5232,7 +5261,13 @@ function App() {
         if(existing) { setModal({type:'confirm-update-coll', obj:json, existing}); }
         else { setModal({type:'assign-coll', obj:json}); }
       } else if(json.name && (json.full_description !== undefined || json.starting_scenarios !== undefined)) {
-        const existing = json.id ? data.characters.find(c=>c.id===json.id) : null;
+        // Three ways to recognise the target, in descending confidence: the local id, the
+        // Saucepan link (see findCharForImport — the two ids diverge for every companion
+        // authored here and then posted), and failing both, the character whose page the
+        // button was pressed on. The page guard matters: Update from JSON also exists on
+        // the Import/Export page, where selectedChar is whatever was last opened and
+        // falling back to it would offer to overwrite a character Ine is not looking at.
+        const existing = findCharForImport(data.characters, json.id) || (page==='char' ? selectedChar : null);
         if(existing) { setModal({type:'confirm-update-char', obj:json, existing}); }
         else { setModal({type:'assign-char', obj:json}); }
       } else { alert('Unrecognized JSON format.'); }
@@ -5276,16 +5311,22 @@ function App() {
     setModal(null);
   };
 
-  const updateCharFromJSON = (obj) => {
+  // `hint` is the record the import flow matched, and it is required whenever that match
+  // came from the Saucepan link or the open page rather than from obj.id — without it
+  // this would look obj.id up again, find nothing and return silently, which reads to Ine
+  // as the button doing nothing at all. Same shape as updateLoreFromJSON.
+  const updateCharFromJSON = (obj, hint) => {
     update(d => {
-      const idx = d.characters.findIndex(c=>c.id===obj.id);
+      const targetId = (hint && hint.id && d.characters.find(c=>c.id===hint.id)) ? hint.id : obj.id;
+      const idx = d.characters.findIndex(c=>c.id===targetId);
       if(idx===-1) return;
       const existing = d.characters[idx];
       d.characters[idx] = { ...existing, name:obj.name||existing.name, display_name:obj.display_name||existing.display_name, short_description:obj.short_description||existing.short_description, full_description:obj.full_description||existing.full_description, card:obj.card||existing.card, example_dialogue:obj.example_dialogue||existing.example_dialogue, tags:obj.tags||existing.tags, fandom_tags:obj.fandom_tags||existing.fandom_tags, sus:obj.sus!==undefined?obj.sus:existing.sus, very_sus:obj.very_sus!==undefined?obj.very_sus:existing.very_sus, starting_scenarios:obj.starting_scenarios||existing.starting_scenarios, formatting_instructions:obj.formatting_instructions||existing.formatting_instructions, advanced_prompt:obj.advanced_prompt||existing.advanced_prompt, access_level:obj.access_level||existing.access_level, status:obj.access_level&&obj.access_level!=='private'?'posted':existing.status, open_definition:obj.open_definition!==undefined?obj.open_definition:existing.open_definition, external_model_policy:obj.external_model_policy||existing.external_model_policy, group_chat_policy:obj.group_chat_policy!==undefined?obj.group_chat_policy:existing.group_chat_policy, soundcloud_url:obj.soundcloud_url!==undefined?obj.soundcloud_url:existing.soundcloud_url, hidden_fields:obj.hidden_fields!==undefined?obj.hidden_fields:existing.hidden_fields, locked_starting_message:obj.locked_starting_message!==undefined?obj.locked_starting_message:existing.locked_starting_message, unlocked_portraits:obj.unlocked_portraits!==undefined?obj.unlocked_portraits:existing.unlocked_portraits, hide_on_owner_profile:obj.hide_on_owner_profile!==undefined?obj.hide_on_owner_profile:existing.hide_on_owner_profile, suppress_companion_profile_banner:obj.suppress_companion_profile_banner!==undefined?obj.suppress_companion_profile_banner:existing.suppress_companion_profile_banner, preserve_existing_chats:obj.preserve_existing_chats!==undefined?obj.preserve_existing_chats:existing.preserve_existing_chats, updated_at:now(), voice_catalog_id:obj.voice_catalog_id!==undefined?obj.voice_catalog_id:existing.voice_catalog_id, portraits:obj.portraits||existing.portraits };
       // auto-link to any collections that reference this character's ID
       const char = d.characters[idx];
       d.collections.forEach(coll => {
-        if((coll.companions||[]).includes(obj.id) && !char.collections.includes(coll.id)) {
+        const refs = coll.companions||[];
+        if((refs.includes(obj.id) || refs.includes(char.id)) && !char.collections.includes(coll.id)) {
           char.collections.push(coll.id);
         }
       });
@@ -14648,13 +14689,13 @@ function Modal({modal,setModal,data,update,setData,assignLore,assignChar,assignC
 
   if(modal.type==='confirm-update-char') return <div className="modal-bg"><div className="modal">
     <h2>Update existing character?</h2>
-    <p style={{fontSize:13,color:'var(--text3)',marginBottom:8}}>A character with this ID already exists:</p>
+    <p style={{fontSize:13,color:'var(--text3)',marginBottom:8}}>This file matches a character you already have:</p>
     <p style={{fontSize:14,fontWeight:600,color:'var(--accent)',marginBottom:16}}>{modal.existing.display_name||modal.existing.name}</p>
     <p style={{fontSize:13,color:'var(--text3)',marginBottom:20}}>Importing will overwrite all fields from the JSON while keeping your app-specific data (world, status, schedule dates, portrait).</p>
     <div className="modal-footer">
       <button className="btn" onClick={()=>setModal(null)}>Cancel</button>
       <button className="btn" onClick={()=>assignChar(modal.existing.world_id||'')}>Import as New</button>
-      <button className="btn primary" onClick={()=>updateCharFromJSON(modal.obj)}>Update Existing</button>
+      <button className="btn primary" onClick={()=>updateCharFromJSON(modal.obj, modal.existing)}>Update Existing</button>
     </div>
   </div></div>;
 

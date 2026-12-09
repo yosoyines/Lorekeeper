@@ -1164,3 +1164,45 @@ to 45%, block 1 71% to 72%.
 
 **Not verified, and it cannot be from here:** that the tab looks right and the Fix buttons
 behave in the running app. That needs Ine's machine, which was offline when this was built.
+
+### Update from JSON could not recognise her own companions
+
+Ine exported Harrison from Saucepan, pressed **Update from JSON** on the Harrison already in
+Lorekeeper, and got the *Assign Character to World* dialog — the app offering to create a
+second Harrison.
+
+The ids differ. Local `83f63ece…`, Saucepan `2aa380d1…`. Not a bug in either record:
+**a companion built in Lorekeeper gets a local uuid and Saucepan assigns its own on upload**,
+so the two diverge permanently from that moment. The importer matched on `id` alone.
+
+Measured before writing anything, per the rule this file keeps earning: of her 82 characters,
+**46 carry a link whose uuid equals the local id** (imported *from* the site, so they agree),
+**17 differ**, and 19 have no link. The 17 are every companion she authored here and then
+posted — the ones she is most likely to re-import. So this was not an edge case, it was
+roughly a fifth of her library, and it had presumably been failing quietly for months because
+the failure *looks* like the app not recognising the file rather than like a bug.
+
+`source_url` already held the mapping. `findCharForImport()` now tries local id, then the
+uuid in the link, then nothing. **Not name** — two characters can share one and a wrong match
+overwrites the wrong card. Failing both, it falls back to the character whose page the button
+was pressed on, guarded by `page==='char'` because *Update from JSON* also exists on the
+Import/Export page, where `selectedChar` is whatever was opened last.
+
+**The half that would have been easy to miss.** `updateCharFromJSON` looked `obj.id` up
+again and returned silently when it found nothing. Fixing only the detection would have
+produced a confirm dialog naming the right character and a button that did nothing, which is
+a worse failure than the duplicate — it looks like success. `updateLoreFromJSON` already took
+a `hint` for exactly this reason; the character one now does too. **Detection and merge have
+to agree on the target, or a new matching rule is dead in precisely the cases it was added
+for.**
+
+**Noticed, measured, not changed:** collections have the same id-only matching and no
+`source_url` to fix it with; and the merge allowlist silently drops
+`temperature_offset_percentage`, `image_crop_*` and the whole `companion_profile_banner_*`
+group that Saucepan sends. The profile picture is dropped deliberately — the modal promises
+to keep the local portrait — but the other two are the importer-allowlist drift the spec
+warns about, and they are Ine's call rather than a quiet fix.
+
+Verified against her data and both Harrison files: each resolves to the same local record,
+all 82 characters resolve by their own id, 63 by their link, no two characters share a link,
+and neither an unknown uuid nor an empty string matches anything. `compile-check` passes.

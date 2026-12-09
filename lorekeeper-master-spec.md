@@ -575,6 +575,46 @@ Items flagged "local newer" are skipped by default to protect local edits. Two w
 
 This matters for the real use case of restoring from a Saucepan companion-backup export — without an override, freshly re-importing a site backup would be silently skipped entirely if Lorekeeper's local timestamp looked newer (which it could, incorrectly, before the `parseTimestamp` fix — see Data Safety section).
 
+### Update from JSON matches on the Saucepan link, not the id alone (session 55)
+
+**A companion's id here is not always its id on Saucepan.** One built in Lorekeeper gets a
+local uuid; Saucepan assigns its own when it is uploaded, and from then on the two differ
+permanently. Measured across her 82 characters: **46 carry a link whose uuid equals the local
+id** — those were imported *from* the site — **17 differ**, and 19 have no link. So for every
+companion she authored here and then posted, matching an incoming Saucepan backup by `id`
+alone could never succeed, and *Update from JSON* offered to create a duplicate instead.
+Reported on Harrison, local `83f63ece…` against site `2aa380d1…`.
+
+`findCharForImport()` resolves in descending confidence: local id, then the uuid in
+`source_url` via `saucepanIdOf()`, then nothing. **It does not fall back to matching on
+name** — two characters can share one, and a wrong match here overwrites the wrong card.
+Failing both, the import flow falls back to the character whose page the button was pressed
+on, and **only when `page==='char'`**: *Update from JSON* also exists on the Import/Export
+page, where `selectedChar` is whatever was last opened, and an unguarded fallback would offer
+to overwrite a character Ine is not looking at.
+
+**`updateCharFromJSON` takes a `hint`, and it is not optional when the match came from the
+link or the page.** Without it the function looks `obj.id` up again, finds nothing and
+returns silently — the button appears to do nothing at all. Same shape as
+`updateLoreFromJSON`, which already had it. **Any future matching rule must pass a hint; the
+detection and the merge have to agree on the target or the feature is dead in exactly the
+cases the new rule was added for.**
+
+Verified against her real data: both Harrison files resolve to the same local record, all 82
+characters resolve by their own id, 63 by their link, no two characters share a link, and
+neither an unknown uuid nor an empty id matches anything.
+
+**Known gaps, measured and deliberately not changed:**
+
+- **Collections have the same id-only matching and no `source_url` field at all**, so a
+  collection whose site id diverged cannot be matched by anything but the open page. Ine has
+  not hit this; it needs a `source_url` on collections before it can be fixed properly.
+- **The merge allowlist drops several fields Saucepan sends**: `temperature_offset_percentage`,
+  `image`, `image_crop_x/y/zoom` and the whole `companion_profile_banner_*` group. The profile
+  picture is deliberate — the modal promises to keep the local portrait — but the temperature
+  offset and the banner are not obviously so. This is the importer-allowlist drift this
+  document warns about elsewhere; it needs Ine's decision rather than a quiet fix.
+
 ### What gets carried over from a companion import (fixed June 19)
 Previously, importing a companion from a folder discarded two things it shouldn't have:
 - **Portrait UUID** — `obj.image.id` (the platform UUID, present in any site export) was being thrown away in favor of rebuilding `image` from a locally-matched file path only. Now: if the import JSON has `image.id`, it's preserved; local file path is only used as a fallback when there's no UUID.
