@@ -1039,6 +1039,10 @@ timing is the part a fixture cannot prove — that one needs Ine's eyes.
 matching chapter, which could be hundreds. Pre-existing, and not worth touching without Ine
 saying it bothers her.
 
+## Session 55 — a delivery that never happened, and a rule that was wrong
+
+**Dec 9**
+
 ### Shipped to git, not to disk
 
 Ine restarted Lorekeeper and the saucepan-link pill was still auto-green on a brand new
@@ -1059,3 +1063,49 @@ Also worth noting for future hash checks: `index.html` on her disk is **LF**, wh
 markdown documents are **CRLF** (2,392 and 960 CR lines, the same counts measured on
 5 December). Both normalise identically; only the raw byte hashes differ. Files Claude writes
 land as written and can be hashed raw — it is git touching them afterwards that converts.
+
+### The chunking rule was incomplete, and the linter numbers were wrong
+
+The roadmap's linter entry carried one precondition: check the simulated chunk counts against
+Saucepan's own **Chunks** view before building anything, because a wrong rule would make the
+linter confidently wrong. The check ran on the alt account, two probes on the throwaway draft
+slot, each construct isolated on its own line. **The precondition fired.**
+
+Saucepan documents the rule as *double newlines, or a `---` divider; `<br>` is ignored*. True,
+and incomplete in three ways, all of which inflate a chunk count:
+
+| Construct | What the simulator did | What Saucepan does |
+|---|---|---|
+| a line of spaces or tabs | split | **does not split** — the whitespace stays in the chunk |
+| `<br>` alone between blank lines | emitted a chunk containing `<br>` | **emits nothing** — the block empties and is dropped |
+| `***`, `___`, `- - -`, `--` | left in place | **removed**, and none of them split |
+| `---`, `----` | split | splits, and the line itself is removed |
+
+Also measured, and not in the documentation: **every chunk is prefixed with `[Chapter title]: `
+and the prefix counts toward the chunk's tokens.** A long chapter name is paid once per chunk
+in that chapter.
+
+Recomputing all 36 books with the corrected rule moved the library from 12,581 chunks to
+**12,277**, and reversed the headline finding. The entry had said The Concordance was 60%
+fragmented with a three-character minimum chunk; it is **13% and 110 characters**. Those
+three-character chunks were whitespace-only lines and stray `<br>` tags. What is real is at
+the other end — **533 chunks over 800 characters, 251 of them in Ashenfall Escape** — which is
+the failure the guide actually warns about, since an oversized chunk can be dropped from the
+context entirely.
+
+Two things worth keeping from this:
+
+**The precondition was written by a session that could not check it, and it paid for itself.**
+It named the exact test, said why the answer mattered, and was specific enough that a later
+session could run it in minutes. That is the shape of a good roadmap caveat.
+
+**A documented rule is not a verified rule.** The three gaps were not contradictions of
+Saucepan's documentation — they were cases it never mentioned, and a simulator has to decide
+something about each one. Every decision made in the absence of the facts went the same
+direction, which is how a 29% figure became 15%. Note also that one claim in the engine
+reference was flatly false: it said chunk counts are public metadata on a lorebook page. They
+are not. A public page shows **Chapters** and **Words**; chunk counts exist only in the
+editor, which means only for the owner.
+
+The engine reference §16, §22 and §23 are rewritten against the probes; the roadmap entry is
+rebuilt on the corrected numbers and is now ready to build from.
