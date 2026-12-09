@@ -1197,12 +1197,49 @@ to agree on the target, or a new matching rule is dead in precisely the cases it
 for.**
 
 **Noticed, measured, not changed:** collections have the same id-only matching and no
-`source_url` to fix it with; and the merge allowlist silently drops
-`temperature_offset_percentage`, `image_crop_*` and the whole `companion_profile_banner_*`
-group that Saucepan sends. The profile picture is dropped deliberately — the modal promises
-to keep the local portrait — but the other two are the importer-allowlist drift the spec
-warns about, and they are Ine's call rather than a quiet fix.
+`source_url` to fix it with.
 
 Verified against her data and both Harrison files: each resolves to the same local record,
 all 82 characters resolve by their own id, 63 by their link, no two characters share a link,
 and neither an unknown uuid nor an empty string matches anything. `compile-check` passes.
+
+### Saucepan wins, except on the only copy of the file
+
+Ine's answer on the dropped fields was immediate: *"Temp and offset should be matching
+saucepan, I rarely import back, so SP should be authoritative."* And on the picture: *"if
+both portrait ids match, it shouldn't drop the picture."* So the merge now takes
+`temperature_offset_percentage`, `image`, `image_crop_*` and the whole
+`companion_profile_banner_*` group from the file.
+
+**Making that reachable exposed something worse than the bug it fixed.** The merge line was
+`portraits: obj.portraits || existing.portraits` — a wholesale replacement. Lorekeeper stores
+`relPath` beside every site image id, the file under `Companions/`, and Saucepan has no such
+field. Measured before writing anything: **80 of 82 profile images and 218 of 220 portraits
+carry one.** So Update from JSON would have erased nearly every local image reference in the
+library.
+
+It had been sitting there harmlessly because the matching was broken — the function could
+not find the character, so the merge never ran on a site file. **Fixing the detection made a
+latent data-loss bug reachable, in the same change, for the 17 characters the fix was for.**
+That is worth saying plainly: a correctness fix can arm something downstream that was only
+safe because the path was dead. The spec's rule covers the shape of it — *audit the importers
+first* — but not this version of it, where the importer was already wrong and only the
+unreachability was holding.
+
+`mergeSiteImage()` and `mergeSitePortraits()` take the site's values and carry the local path
+across **only when the image id is unchanged**, which is exactly Ine's rule. A changed id
+means the local file is a copy of the old picture, and keeping its path would show the wrong
+image under the right id — worse than showing none.
+
+**Two rounds to get the portrait matching right, both caught by fixtures.** Matching on
+`image.id` alone lost 25 of 218 paths: 9 portraits have a local file and no site id at all,
+and 16 share an id with another portrait on the same character, where a last-write-wins map
+hands both slots the same file. Adding a name fallback fixed those and immediately broke the
+important case — a portrait whose id had genuinely changed matched by name and kept its stale
+file, which is the precise failure the id rule exists to prevent. **The name is a tie-breaker
+within an id, never a substitute for one.** Final: id+name, then id alone; name-only is
+reserved for incoming portraits that carry no id.
+
+Verified by simulating a site backup from her own data — every local-only key stripped — and
+merging it back: **218 of 218 portrait paths and 80 of 80 profile image paths survive**, and a
+deliberately changed image id drops its stale path and nothing else.

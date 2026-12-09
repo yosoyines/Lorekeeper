@@ -2333,6 +2333,69 @@ function saucepanIdOf(char) {
   return found.length === 1 ? found[0].toLowerCase() : '';
 }
 
+// Saucepan is authoritative on an update, and Lorekeeper keeps its local file paths.
+//
+// Beside every site image id, Lorekeeper stores `relPath` — the copy under Companions/ —
+// which Saucepan knows nothing about. Measured across her data: **80 of 82 profile images
+// and 218 of 220 portraits carry one**, so a merge that took the site's image objects
+// wholesale would erase the path on nearly every image in the library and the pictures
+// would stop resolving in the app. `data` is null everywhere now (the base64 purge) but is
+// carried the same way in case it ever is not.
+//
+// Ine's rule, session 55: she rarely imports back, so the site wins on values — but
+// "if both portrait ids match, it shouldn't drop the picture". So the site's id is taken
+// and the local path comes across ONLY when the id is unchanged. A changed id means the
+// local file is a copy of the OLD image, and keeping its path would show the wrong picture
+// under the right id, which is worse than showing none at all.
+function mergeSiteImage(incoming, local) {
+  if (!incoming || !incoming.id) return local;
+  if (!local || local.id !== incoming.id) return Object.assign({}, incoming);
+  const out = Object.assign({}, incoming);
+  if (local.relPath) out.relPath = local.relPath;
+  if (local.data) out.data = local.data;
+  return out;
+}
+
+// Portraits are matched on image id AND name together, then on either alone. Neither key
+// is sufficient by itself in her real data, which is why both are here:
+//
+//   9 portraits have a local file and NO site image id — never uploaded, or uploaded
+//     before the id was recorded. Only the name can find those.
+//   16 share a site image id with another portrait on the same character — the same
+//     picture in two slots, under two different local filenames. Matching on the id alone
+//     hands both slots whichever file was seen last.
+//
+// Matching on both first costs nothing and gets all 218 exactly right. A portrait whose
+// image id is new to this machine simply arrives without a local file, which is correct:
+// it has not been downloaded yet.
+function mergeSitePortraits(incoming, local) {
+  if (!Array.isArray(incoming)) return local;
+  const list = local || [];
+  // The name is a tie-breaker WITHIN an image id, never a substitute for one. An incoming
+  // portrait that carries an id not present locally gets no local file, even if the name
+  // still matches — the id changed because the picture changed, and handing it the old
+  // file would show the wrong image under the right id. Name-only matching is reserved
+  // for incoming portraits with no id at all.
+  const find = function (p) {
+    const iid = (p && p.image && p.image.id) || '';
+    const nm = (p && p.name) || '';
+    if (iid) {
+      return (nm && list.find(function (q) { return q && q.image && q.image.id === iid && q.name === nm; }))
+          || list.find(function (q) { return q && q.image && q.image.id === iid; })
+          || null;
+    }
+    return (nm && list.find(function (q) { return q && q.name === nm && !(q.image && q.image.id); })) || null;
+  };
+  return incoming.map(function (p) {
+    const mine = find(p);
+    const out = Object.assign({}, p);
+    out.image = mergeSiteImage(p && p.image, mine && mine.image);
+    if (mine && mine.relPath && !out.relPath) out.relPath = mine.relPath;
+    if (mine && mine.data && !out.data) out.data = mine.data;
+    return out;
+  });
+}
+
 // Which local character an imported companion JSON refers to. Local id first, because an
 // imported-from-Saucepan character has both and they agree; then the Saucepan link.
 // Returns null rather than guessing by name — two characters can share a name, and a
@@ -5321,7 +5384,7 @@ function App() {
       const idx = d.characters.findIndex(c=>c.id===targetId);
       if(idx===-1) return;
       const existing = d.characters[idx];
-      d.characters[idx] = { ...existing, name:obj.name||existing.name, display_name:obj.display_name||existing.display_name, short_description:obj.short_description||existing.short_description, full_description:obj.full_description||existing.full_description, card:obj.card||existing.card, example_dialogue:obj.example_dialogue||existing.example_dialogue, tags:obj.tags||existing.tags, fandom_tags:obj.fandom_tags||existing.fandom_tags, sus:obj.sus!==undefined?obj.sus:existing.sus, very_sus:obj.very_sus!==undefined?obj.very_sus:existing.very_sus, starting_scenarios:obj.starting_scenarios||existing.starting_scenarios, formatting_instructions:obj.formatting_instructions||existing.formatting_instructions, advanced_prompt:obj.advanced_prompt||existing.advanced_prompt, access_level:obj.access_level||existing.access_level, status:obj.access_level&&obj.access_level!=='private'?'posted':existing.status, open_definition:obj.open_definition!==undefined?obj.open_definition:existing.open_definition, external_model_policy:obj.external_model_policy||existing.external_model_policy, group_chat_policy:obj.group_chat_policy!==undefined?obj.group_chat_policy:existing.group_chat_policy, soundcloud_url:obj.soundcloud_url!==undefined?obj.soundcloud_url:existing.soundcloud_url, hidden_fields:obj.hidden_fields!==undefined?obj.hidden_fields:existing.hidden_fields, locked_starting_message:obj.locked_starting_message!==undefined?obj.locked_starting_message:existing.locked_starting_message, unlocked_portraits:obj.unlocked_portraits!==undefined?obj.unlocked_portraits:existing.unlocked_portraits, hide_on_owner_profile:obj.hide_on_owner_profile!==undefined?obj.hide_on_owner_profile:existing.hide_on_owner_profile, suppress_companion_profile_banner:obj.suppress_companion_profile_banner!==undefined?obj.suppress_companion_profile_banner:existing.suppress_companion_profile_banner, preserve_existing_chats:obj.preserve_existing_chats!==undefined?obj.preserve_existing_chats:existing.preserve_existing_chats, updated_at:now(), voice_catalog_id:obj.voice_catalog_id!==undefined?obj.voice_catalog_id:existing.voice_catalog_id, portraits:obj.portraits||existing.portraits };
+      d.characters[idx] = { ...existing, name:obj.name||existing.name, display_name:obj.display_name||existing.display_name, short_description:obj.short_description||existing.short_description, full_description:obj.full_description||existing.full_description, card:obj.card||existing.card, example_dialogue:obj.example_dialogue||existing.example_dialogue, tags:obj.tags||existing.tags, fandom_tags:obj.fandom_tags||existing.fandom_tags, sus:obj.sus!==undefined?obj.sus:existing.sus, very_sus:obj.very_sus!==undefined?obj.very_sus:existing.very_sus, starting_scenarios:obj.starting_scenarios||existing.starting_scenarios, formatting_instructions:obj.formatting_instructions||existing.formatting_instructions, advanced_prompt:obj.advanced_prompt||existing.advanced_prompt, access_level:obj.access_level||existing.access_level, status:obj.access_level&&obj.access_level!=='private'?'posted':existing.status, open_definition:obj.open_definition!==undefined?obj.open_definition:existing.open_definition, external_model_policy:obj.external_model_policy||existing.external_model_policy, group_chat_policy:obj.group_chat_policy!==undefined?obj.group_chat_policy:existing.group_chat_policy, soundcloud_url:obj.soundcloud_url!==undefined?obj.soundcloud_url:existing.soundcloud_url, hidden_fields:obj.hidden_fields!==undefined?obj.hidden_fields:existing.hidden_fields, locked_starting_message:obj.locked_starting_message!==undefined?obj.locked_starting_message:existing.locked_starting_message, unlocked_portraits:obj.unlocked_portraits!==undefined?obj.unlocked_portraits:existing.unlocked_portraits, hide_on_owner_profile:obj.hide_on_owner_profile!==undefined?obj.hide_on_owner_profile:existing.hide_on_owner_profile, suppress_companion_profile_banner:obj.suppress_companion_profile_banner!==undefined?obj.suppress_companion_profile_banner:existing.suppress_companion_profile_banner, preserve_existing_chats:obj.preserve_existing_chats!==undefined?obj.preserve_existing_chats:existing.preserve_existing_chats, updated_at:now(), voice_catalog_id:obj.voice_catalog_id!==undefined?obj.voice_catalog_id:existing.voice_catalog_id, portraits:mergeSitePortraits(obj.portraits, existing.portraits), image:obj.image?mergeSiteImage(obj.image, existing.image):existing.image, temperature_offset_percentage:obj.temperature_offset_percentage!==undefined?obj.temperature_offset_percentage:existing.temperature_offset_percentage, image_crop_x:obj.image_crop_x!==undefined?obj.image_crop_x:existing.image_crop_x, image_crop_y:obj.image_crop_y!==undefined?obj.image_crop_y:existing.image_crop_y, image_crop_zoom:obj.image_crop_zoom!==undefined?obj.image_crop_zoom:existing.image_crop_zoom, companion_profile_banner_image:obj.companion_profile_banner_image!==undefined?obj.companion_profile_banner_image:existing.companion_profile_banner_image, companion_profile_banner_crop_x:obj.companion_profile_banner_crop_x!==undefined?obj.companion_profile_banner_crop_x:existing.companion_profile_banner_crop_x, companion_profile_banner_crop_y:obj.companion_profile_banner_crop_y!==undefined?obj.companion_profile_banner_crop_y:existing.companion_profile_banner_crop_y, companion_profile_banner_crop_zoom:obj.companion_profile_banner_crop_zoom!==undefined?obj.companion_profile_banner_crop_zoom:existing.companion_profile_banner_crop_zoom, companion_profile_banner_very_sus:obj.companion_profile_banner_very_sus!==undefined?obj.companion_profile_banner_very_sus:existing.companion_profile_banner_very_sus };
       // auto-link to any collections that reference this character's ID
       const char = d.characters[idx];
       d.collections.forEach(coll => {
@@ -14691,7 +14754,7 @@ function Modal({modal,setModal,data,update,setData,assignLore,assignChar,assignC
     <h2>Update existing character?</h2>
     <p style={{fontSize:13,color:'var(--text3)',marginBottom:8}}>This file matches a character you already have:</p>
     <p style={{fontSize:14,fontWeight:600,color:'var(--accent)',marginBottom:16}}>{modal.existing.display_name||modal.existing.name}</p>
-    <p style={{fontSize:13,color:'var(--text3)',marginBottom:20}}>Importing will overwrite all fields from the JSON while keeping your app-specific data (world, status, schedule dates, portrait).</p>
+    <p style={{fontSize:13,color:'var(--text3)',marginBottom:20}}>Saucepan wins on every field it sends, including the images, temperature and banner. Lorekeeper keeps what the site has no copy of: world, status, schedule dates, and the local image files for any picture whose id has not changed.</p>
     <div className="modal-footer">
       <button className="btn" onClick={()=>setModal(null)}>Cancel</button>
       <button className="btn" onClick={()=>assignChar(modal.existing.world_id||'')}>Import as New</button>

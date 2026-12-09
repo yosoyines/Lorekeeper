@@ -604,16 +604,41 @@ Verified against her real data: both Harrison files resolve to the same local re
 characters resolve by their own id, 63 by their link, no two characters share a link, and
 neither an unknown uuid nor an empty id matches anything.
 
-**Known gaps, measured and deliberately not changed:**
+### What Update from JSON now merges, and the one thing it protects
 
-- **Collections have the same id-only matching and no `source_url` field at all**, so a
-  collection whose site id diverged cannot be matched by anything but the open page. Ine has
-  not hit this; it needs a `source_url` on collections before it can be fixed properly.
-- **The merge allowlist drops several fields Saucepan sends**: `temperature_offset_percentage`,
-  `image`, `image_crop_x/y/zoom` and the whole `companion_profile_banner_*` group. The profile
-  picture is deliberate — the modal promises to keep the local portrait — but the temperature
-  offset and the banner are not obviously so. This is the importer-allowlist drift this
-  document warns about elsewhere; it needs Ine's decision rather than a quiet fix.
+**Decided by Ine, session 55: Saucepan is authoritative.** *"I rarely import back, so SP
+should be authoritative."* The merge therefore takes `temperature_offset_percentage`,
+`image`, `image_crop_x/y/zoom` and the whole `companion_profile_banner_*` group from the
+file, alongside everything it already took. Each is guarded on `!== undefined` so a file
+that omits a field leaves the local value alone rather than nulling it.
+
+**The exception is the local file path, and it is not a preference — it is the only copy.**
+Beside every site image id Lorekeeper stores `relPath`, the file under `Companions/`.
+Saucepan has no such field, so taking the site's image objects wholesale would erase it.
+Measured: **80 of 82 profile images and 218 of 220 portraits carry one**, so that would have
+broken nearly every picture in the library. `mergeSiteImage()` and `mergeSitePortraits()`
+take the site's values and carry the local path across — **only when the image id is
+unchanged.** Ine's rule: *"if both portrait ids match, it shouldn't drop the picture."* A
+changed id means the local file is a copy of the OLD image, and keeping its path would show
+the wrong picture under the right id, which is worse than showing none.
+
+**Portraits match on image id AND name together, then on the id alone. The name is a
+tie-breaker within an id, never a substitute for one.** Both keys are needed and neither is
+sufficient: **9 portraits have a local file and no site image id** (only the name finds
+those), and **16 share an image id with another portrait on the same character** — the same
+picture in two slots under two different local filenames, where matching on the id alone
+hands both slots whichever file was seen last. An incoming portrait carrying an id that is
+not present locally gets no local file even when its name still matches, which is the same
+rule as above stated for portraits.
+
+Verified across her whole library by simulating a site backup — every local-only key
+stripped — and merging it back: **218 of 218 portrait paths and 80 of 80 profile image paths
+survive**, and a deliberately changed image id drops its stale path and nothing else.
+
+**One known gap, measured and deliberately not changed:** collections have the same id-only
+matching and no `source_url` field at all, so a collection whose site id diverged cannot be
+matched by anything but the open page. Ine has not hit this; it needs a `source_url` on
+collections before it can be fixed properly.
 
 ### What gets carried over from a companion import (fixed June 19)
 Previously, importing a companion from a folder discarded two things it shouldn't have:
