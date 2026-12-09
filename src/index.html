@@ -2257,13 +2257,29 @@ const CHAR_CHECKS = [
   //
   // Owed from `ready` onwards, not from `posted`. Ine's words: "if I mark it ready, it is
   // because I have already exported it to SP, so it does have a link. It's just ready to
-  // schedule." Her data agrees — all ten ready companions carry one, and all sixteen
-  // drafts carry none. So `ready` is the point the link exists, and only `draft` is exempt.
-  // That makes the draft -> ready gate warn about a missing link, which is correct rather
-  // than obstructive: the modal offers "set ready anyway", and by her account the link is
-  // in hand by then regardless.
+  // schedule." So `ready` is the point at which the link exists.
+  //
+  // The auto test is the LINK and nothing else. It used to read
+  //     c.status === 'draft' || isSaucepanLink(c.source_url)
+  // which expressed "not owed on a draft" by going GREEN on a draft, so a new character
+  // showed its link as verified before one existed. Ine reported exactly that on
+  // 6 December, on a draft whose link field was empty.
+  //
+  // The same branch also disabled the warning it was supposed to enable: charIsComplete()
+  // runs against the CURRENT status, so during a draft -> ready change the exemption fired
+  // at precisely the moment the gate was meant to object, and the draft -> ready warning
+  // this comment used to promise could never appear. It only ever worked ready -> posted.
+  //
+  // Session 52 decided WHEN the link is owed. It did not decide that "not owed" should
+  // read as "done" — that was an artifact of routing the exemption through the auto-green
+  // channel, which is the one channel that means finished. Now: grey on a draft with no
+  // link, auto-green as soon as a well-formed link is present whatever the status, and the
+  // draft -> ready gate genuinely warns. The modal is a warning with a Set ready anyway
+  // button, not a block. Measured on her data when this changed: 15 of 16 drafts carry no
+  // link and each gains one grey pill; 4 non-drafts (Adam, Gabriel, Mikey, Sasha) were
+  // already counted as outstanding and are unaffected.
   ["saucepan link",  c => !!String(c.source_url||"").trim(),
-                     c => c.status === 'draft' || isSaucepanLink(c.source_url)]
+                     c => isSaucepanLink(c.source_url)]
 ];
 
 // ── UUIDs pasted from the site ───────────────────────────────────────────────
@@ -2326,6 +2342,16 @@ function buildCompanionExport(c, data) {
   const exportImage = rest.image && rest.image.id ? {id: rest.image.id} : null;
   const exportPortraits = (rest.portraits || []).map(p => {
     const {data: _d, relPath: _rp, ...pRest} = p;
+    // Saucepan refuses a restore with "portraits.N.description: Gallery-only portraits
+    // cannot have a prompt". description IS that prompt — the text the site reads when
+    // choosing an image to show in chat — and a gallery-only image is never chosen that
+    // way, so the field is meaningless there and sending it is an error.
+    //
+    // Deleted rather than blanked, which covers both readings of the rejection: the UI
+    // had text in those fields when Ine hit it, and her data now holds empty strings.
+    // An absent key satisfies the site whether it objects to the value or to the key.
+    // The local value is untouched — un-ticking Gallery only must send the prompt again.
+    if (pRest.gallery_only) delete pRest.description;
     return pRest;
   });
   // Resolve inherited world/community banners rather than reading the field directly.
@@ -8268,7 +8294,11 @@ function ImgFromPath({src, alt, style, className, onClick, onDims}) {
 
 
 function ChapterChip({lid, ci, ch, on, toggle}) {
-  const tok = Math.round((ch.text||'').length / 4);
+  // estimateTokens, not length/4 — the same reasoning already written against the
+  // Assistant context readout below: chapter text is markdown-heavy, where chars/4
+  // undercounts by ~25%. These chips are what chapters get picked from, so undercounting
+  // here is the direction that hides an overflow until the prompt is already too long.
+  const tok = estimateTokens(ch.text||'');
   const label = tok >= 1000 ? (tok/1000).toFixed(1)+'k' : tok;
   const click = () => toggle(lid+'::'+ci);
   return <button onClick={click} style={on?LORE_ON_STYLE:LORE_OFF_STYLE}>{ch.title||('ch '+(ci+1))} · {label}</button>;
@@ -10507,7 +10537,7 @@ function CharDetailPage({char,data,update,initialTab,exportChar,importJSON,setMo
                     </div>
                     <div style={{padding:'8px'}}>
                       <input value={p.name||''} onChange={e=>updChar(c=>c.portraits[i].name=e.target.value)} placeholder="Name (e.g. Charming)" style={{width:'100%',background:'var(--bg2)',border:'1px solid var(--border)',color:'var(--text)',padding:'4px 8px',borderRadius:'var(--r)',fontSize:12,outline:'none'}}/>
-                      <input value={p.description||''} onChange={e=>updChar(c=>c.portraits[i].description=e.target.value)} placeholder="Description (required by site)" style={{width:'100%',background:'var(--bg2)',border:p.description?'1px solid var(--border)':'1px solid var(--amber)',color:'var(--text)',padding:'4px 8px',borderRadius:'var(--r)',fontSize:11,outline:'none',marginTop:4}}/>
+                      <input value={p.description||''} onChange={e=>updChar(c=>c.portraits[i].description=e.target.value)} placeholder={p.gallery_only?"Prompt — not sent while Gallery only is on":"Description (required by site)"} title={p.gallery_only?"Saucepan rejects a restore when a gallery-only portrait carries a prompt, so this field is stripped on export. The text is kept locally: turn Gallery only off and it is sent again.":"The prompt the site reads when it picks this image during a chat."} style={{width:'100%',background:'var(--bg2)',border:(p.gallery_only||p.description)?'1px solid var(--border)':'1px solid var(--amber)',color:'var(--text)',padding:'4px 8px',borderRadius:'var(--r)',fontSize:11,outline:'none',marginTop:4,opacity:p.gallery_only?0.55:1}}/>
                       <input value={p.caption||''} onChange={e=>updChar(c=>c.portraits[i].caption=e.target.value)} placeholder="Caption (shown to users in the gallery)" maxLength={200} style={{width:'100%',background:'var(--bg2)',border:'1px solid var(--border)',color:'var(--text)',padding:'4px 8px',borderRadius:'var(--r)',fontSize:11,outline:'none',marginTop:4}}/>
                       <div className="pflag-row">
                         <button type="button" className={p.very_sus?'pflag pflag-spicy-on':'pflag'} title="Blurs the image on the site until the viewer opts in. Set it to match the site — exporting with it off will un-blur a spicy image." onClick={()=>updChar(c=>c.portraits[i].very_sus=!c.portraits[i].very_sus)}>Extra Spicy</button>

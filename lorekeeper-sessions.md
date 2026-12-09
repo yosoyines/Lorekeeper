@@ -958,3 +958,57 @@ Two things worth recording from the build itself.
 **The rule it breaks is already in Working Method**, which makes it worth recording rather than quietly reverting: *read the handler before trusting the row that describes it.* On-disk plus untracked does not imply unignored; `.gitignore` is a third state and the only way to read it is to ask git. The same session had already corrected two other inferences of the same shape — a field name standing in for the follower-only flag, and a shallow clone's boundary read as a history rewrite — and still produced a third. **Three in one session is not three mistakes, it is one habit**: reaching for the conclusion that fits when a one-command check is available.
 
 Noticed in passing and left alone: `.gitignore` carries `Timelines/` twice. Harmless, and not worth a commit of its own.
+
+## Session 54 — three fixes, and a check that had been lying in two directions
+
+**Dec 8**
+
+**Gallery-only portraits were exporting a prompt the site forbids.** Ine's restore failed on
+Saucepan with `portraits.0.description: Gallery-only portraits cannot have a prompt`, twice
+over. `buildCompanionExport` stripped only `data` and `relPath` from each portrait, so
+`description` went out regardless. `description` **is** the prompt the site reads when
+choosing an image mid-chat, and a gallery-only image is never chosen that way, so the field
+is meaningless there and sending it is an error. Now deleted for gallery-only portraits,
+locally preserved so un-ticking the flag sends it again.
+
+**The UI had been pushing her into that error.** The portrait prompt field carried the
+placeholder *"Description (required by site)"* and an **amber** border while empty — a nag to
+fill in the exact field that breaks the restore when Gallery only is on. It now reads
+*"Prompt — not sent while Gallery only is on"*, drops the amber, dims, and explains itself in
+a tooltip. **A field that tells you it is required by the site, in the one case where the
+site forbids it, is worse than an unlabelled field.**
+
+**The `saucepan link` auto-green was wrong in two directions at once.** Ine: *"created a new
+character, and saucepan link went verified automatically?"* — a draft with an empty link
+field showing a green tick. The test read `c.status === 'draft' || isSaucepanLink(...)`.
+
+- Expressing *"not owed on a draft"* through the **auto-green** channel expresses it as
+  *finished*, because finished is the only thing that channel can say. Session 52 decided
+  **when** the link is owed. It never decided that not-owed should read as done.
+- The same branch silently disabled the gate it was supposed to enable. `charIsComplete()`
+  runs against the **current** status, so on a `draft -> ready` change the exemption fired at
+  precisely the moment the gate was meant to object. The draft → ready warning the spec
+  promised **could never appear** — it only ever worked `ready -> posted`.
+
+The fix is deleting the branch. Measured against her data before shipping: 15 of 16 drafts
+gain one grey pill, the sixteenth carries a link and stays green, no non-draft changes, 63 of
+82 auto-green. **A comment asserting behaviour is not evidence of behaviour** — this one had
+described a warning that the code it sat above made impossible, and it survived two sessions
+of people reading it, including the session that wrote it.
+
+**`ChapterChip` now uses `estimateTokens`.** Recorded as found-not-fixed on 5 December;
+closed here. The reasoning is restated at the call site rather than living 150 lines away in
+the one place that already obeyed it.
+
+**Verification.** `compile-check` clean on all four blocks, block 2 at 72% of ceiling. Both
+changed predicates were lifted out of `index.html` by regex and run against the real
+`lorekeeper-data.json`: 2 gallery-only portraits stripped and 218 ordinary ones untouched;
+exactly 15 pills change and every one is a draft with no link. **Compiling is not testing,
+and neither is reasoning about a diff.**
+
+**Documentation.** The hashing bullet in Working Files gained the CRLF caveat — `core.autocrlf`
+rewrites checkouts, so a raw SHA-256 against a container copy differs on byte count alone the
+moment git touches a file. Measured 5 December: spec 2,392 bytes larger with exactly 2,392 CR
+characters, sessions log 960 and 960. A write verified straight after Claude writes it is
+still sound; it is a hash taken **after a pull** that reads a false failure. `.gitignore` also
+carried `Timelines/` twice, now once.

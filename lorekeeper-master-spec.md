@@ -28,6 +28,7 @@ The split happened in session 37. This file had reached 220 KB, a third of it a 
 > The recovery existed only by luck — an undelivered copy of the correct file, corroborated against `Notes\Standalones.md`. Do not rely on that happening twice.
 
 - **The repo is authoritative for source.** `github.com/yosoyines/Lorekeeper`, which matches `I:\Lorekeeper` — verify that at the start of a session rather than assuming it. **Verify both halves of it: content match is not history match.** Hashing the files tells you the bytes agree; it says nothing about whether Ine's local `.git` has ever recorded them. Those drifted apart for weeks without a symptom — see *Three writers, one repo* below. The check is `git log --oneline -1` on her clone against the remote, alongside the hashes.
+  **And hash the right thing.** Her `core.autocrlf` rewrites checkouts to CRLF, so the instant git touches a file on her machine a raw SHA-256 against a container copy differs on byte count alone — measured 5 December: the spec came back 2,392 bytes larger with exactly 2,392 CR characters, the sessions log 960 and 960. Identical content, different hash. A session that verifies a write with a plain hash **after a pull** will read a false failure. Compare `tr -d "\r"` normalised, or compare `git hash-object` values, which normalise to LF in the object store. A hash taken straight after Claude writes the file is still valid, because those bytes land as written; it is git touching the file afterwards that moves them.
   The project no longer carries source mirrors; they were retired in session 51 because maintaining duplicates of a pushed repo cost a great deal of reading per session. Before that they had drifted to 776 KB against 952 KB by session 50, showing two Babel blocks where the file has four, which made every line number quoted from them wrong. **A copy that is behind is worse than none, because it reads as authoritative** — which is the reason they are gone, and the reason not to reintroduce one.
 - Source now also includes `github-backup.js`, `github-ipc.js` (session 37) and `rclone-backup.js` (session 38).
 - `compile-check.js` sits at the repo root (session 45). Earlier versions of this file told the next session to run it while **the file did not exist** — it was written in a session, quoted here, and never saved. It needs a dev-only dependency that is deliberately NOT in `package.json`, because the app loads Babel from a CDN and must keep doing so: `npm install --no-save @babel/standalone@7.23.10`. It refuses to run against a version that does not match the one pinned in `index.html`, since otherwise it checks something the app will never execute.
@@ -815,7 +816,7 @@ The shipped form models what a BPE tokenizer actually does: short common words c
 
 **The user-visible effect**: the chips you choose chapters from read ~25% low on markdown-heavy chapters, while the budget total beneath them is correct. The two numbers on one screen disagree, and the picker is wrong in the direction that hides an overflow — the precise failure the comment names.
 
-**The fix is one line** (`estimateTokens(ch.text||'')` in `ChapterChip`), but it changes a displayed number, so it needs `node compile-check.js` and a look at the picker on screen. Recorded 5 December 2026, not yet changed.
+**Fixed 8 December 2026.** `ChapterChip` now calls `estimateTokens(ch.text||'')`, with the reasoning restated at the call site rather than only 150 lines below it. Chapter chips and the Assistant budget beneath them now agree.
 
 ### Consequence of the recalibration
 
@@ -1462,14 +1463,28 @@ sixteen drafts carry none** — so `ready` is the point at which the link exists
 spec's older gloss of `ready` as "finished but not uploaded" is too strong: the upload has
 happened, the scheduling has not.
 
-So the test is `status === 'draft' || isSaucepanLink(source_url)`: nothing owed on a draft,
-grey the moment it reaches `ready` or `posted` without one, amber if the link is present but
-malformed. Her click still wins on top — `done` on a missing link means "this one is never
-going to have one".
+The test is `isSaucepanLink(source_url)` and nothing else: grey until a well-formed link is
+present, green the moment one is, amber if a link is present but malformed. Her click still
+wins on top — `done` on a missing link means "this one is never going to have one".
 
-This does mean the draft → ready gate warns when the link is missing, which is correct
-rather than obstructive: the incomplete-status modal is a warning with a **Set ready anyway**
-button, not a block, and by her account the link is in hand by that point regardless.
+**It used to read `status === 'draft' || isSaucepanLink(source_url)`, and that was wrong in
+two ways at once.** Corrected 8 December 2026 after Ine reported a new character showing its
+link as verified with the field empty.
+
+The first is what she saw: expressing "not owed on a draft" through the **auto-green** channel
+means expressing it as *finished*, because that is the only thing that channel says.
+Session 52 decided WHEN the link is owed; it never decided that not-owed should read as done.
+
+The second is quieter and undid the gate this section used to claim. `charIsComplete()` is
+called with the companion's **current** status, so on a `draft -> ready` change the exemption
+fired at exactly the moment the gate was supposed to object — the draft → ready warning could
+never appear. It worked only on `ready -> posted`, where the status had already moved.
+
+With the branch gone, the gate warns for real, and the incomplete-status modal is a warning
+with a **Set ready anyway** button rather than a block. Measured against her data at the time
+of the change: **15 of 16 drafts carry no link and each gains one grey pill**; the sixteenth
+(Harrison) carries one and stays green; no non-draft changes state; 63 of 82 companions
+auto-green under the new test.
 
 **A first pass had this as `status !== 'posted'`**, built on the stricter reading of `ready`.
 It was wrong about her workflow but right about the hazard it was avoiding, which is worth
