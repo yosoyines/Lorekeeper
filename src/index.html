@@ -2241,7 +2241,20 @@ const CHAR_CHECKS = [
   ["formatting",     c => !!(c.formatting_instructions||"").trim()],
   ["example dialogue", c => !!(c.example_dialogue||"").trim()],
   ["advanced prompt", c => !!(c.advanced_prompt||"").trim()],
-  ["tags",           c => (c.tags||[]).length >= 5],
+  // Presence, not a target. This was `>= 5` and it was the ONLY threshold in a list of
+  // presence tests, so three tags read as grey and the panel called it "empty" — which is
+  // just false, and Ine reported it as such on Laurent. Five characters were in that
+  // state, all drafts mid-tagging.
+  //
+  // The threshold was doing the green click's job. `filled` means there is something here;
+  // whether it is ENOUGH is hers to say, exactly as it is for every prose field, where no
+  // machine can tell a finished description from a template's. Nothing was lost by
+  // removing it: the draft -> ready gate is `every(pillDone)`, her clicks and nothing
+  // else, so the number never gated anything — it only chose a colour, and chose wrong.
+  //
+  // If a tag-count floor is ever wanted, it belongs in the posting warning, not in a
+  // state whose other two values are "empty" and "has content".
+  ["tags",           c => (c.tags||[]).length > 0],
   ["portrait",       c => !!c.image],
   ["portrait UUID",  c => !!(c.image && c.image.id)],
   ["portrait slots", c => (c.portraits||[]).length > 0],

@@ -1243,3 +1243,29 @@ reserved for incoming portraits that carry no id.
 Verified by simulating a site backup from her own data — every local-only key stripped — and
 merging it back: **218 of 218 portrait paths and 80 of 80 profile image paths survive**, and a
 deliberately changed image id drops its stale path and nothing else.
+
+### The tags pill called three tags empty
+
+Reported on Laurent: three tags on the card, and the Progress panel counting the tags pill
+among the empties.
+
+`["tags", c => (c.tags||[]).length >= 5]` — **the only threshold in a list of fourteen
+presence tests.** Every other check asks whether there is anything there; this one asked
+whether there was enough. `pillState` has no state for "present but short of a target", so
+it fell to grey, and grey is labelled *empty*. Five characters were in it, all drafts she is
+part-way through tagging: Arjun, Nagisa, Darkath, Aidan and Laurent.
+
+**The threshold was doing the green click's job.** The whole point of the third state is that
+a machine cannot tell a finished field from a filled one, so `filled` means "there is
+content" and Ine says when it is done. A tag count is no different from a description: five
+bad tags are worse than three good ones, and only she knows which she has. Now
+`length > 0`, and the five move grey → amber while the five with genuinely no tags stay grey.
+
+**Nothing was gated on it, which is worth stating because it looks like it should have
+been.** `charIsComplete` is `charPills(c).every(pillDone)` — her clicks and nothing else — so
+the number never blocked a draft from going ready. It only chose a colour, and chose it
+wrongly. No rationale for the 5 survives in the spec, the sessions log or the reachable git
+history.
+
+If a tag-count floor is ever wanted it belongs in the posting warning, where it can say what
+it means, not in a state whose other two values are "empty" and "has content".
