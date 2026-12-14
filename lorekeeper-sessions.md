@@ -1319,6 +1319,29 @@ Fixture-tested against all 84 characters: no records lost or duplicated in any m
 undated are parked at the end in all three date modes, newest-first holds strictly, and the
 stored array is not reordered.
 
+### Direction toggle
+
+Added the same evening. `rev` means *the opposite of the mode's natural direction* rather
+than "descending", so one flag covers both a name and a date and the button can say "Z–A"
+or "Oldest first" depending on what is selected.
+
+**The one decision in it: reversal is done inside the comparator, never with `.reverse()`
+on the sorted array.** Reversing the array would carry the 28 undated characters from the
+bottom to the top, and a release-date sort that opens on twenty-eight blanks looks broken
+whichever way it points. Only the comparison between two real dates turns around — *has no
+date* is not a value to be ordered among the others, in either direction.
+
+Tested in all eight combinations: nothing lost or duplicated, each direction strictly
+ordered, the undated a single trailing run in both, and reversing twice returns the
+original ordering exactly.
+
+**A test that failed for the wrong reason, worth recording.** The name check compared
+lowercased strings with `<=` while the comparator uses `localeCompare` with
+`sensitivity: 'base'`, and the two disagree on accented names — Sōtarō and Kōhei. The
+output was visibly correct (Adam → Zhen Yen, and the reverse) while the assertion said
+otherwise. **A fixture has to use the same collation as the code it is checking**, or it
+tests its own assumptions instead.
+
 ### Declined, and rightly
 
 The library-wide tag fallback offered last session. Ine: *"not really, for example for

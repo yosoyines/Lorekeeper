@@ -2439,21 +2439,39 @@ function charSortKey(c, mode) {
   return '';
 }
 
-function sortChars(list, mode) {
+// `rev` means the opposite of the mode's natural direction, not "descending" — natural is
+// A-Z for a name and newest-first for a date, so one flag reads correctly for both and the
+// button can be labelled in the words of whichever mode is active.
+//
+// THE UNDATED STAY LAST IN BOTH DIRECTIONS, which is why reversing is done inside the
+// comparator and never with .reverse() on the result. Flipping the array would carry the
+// 28 characters with no release date to the top, and a sort that opens on twenty-eight
+// blanks looks broken whichever way it is pointing. Only the comparison between two real
+// dates turns around; "has no date" is not a value to be ordered among the others.
+function sortChars(list, mode, rev) {
+  const byName = function (a, b) {
+    return String(a.name || '').localeCompare(String(b.name || ''), undefined, {sensitivity: 'base'});
+  };
   const out = (list || []).slice();
   if (mode === 'name' || !mode) {
-    return out.sort(function (a, b) {
-      return String(a.name || '').localeCompare(String(b.name || ''), undefined, {sensitivity: 'base'});
-    });
+    return out.sort(function (a, b) { return rev ? -byName(a, b) : byName(a, b); });
   }
   return out.sort(function (a, b) {
     const ka = charSortKey(a, mode), kb = charSortKey(b, mode);
-    if (!ka && !kb) return String(a.name || '').localeCompare(String(b.name || ''));
+    if (!ka && !kb) return byName(a, b);
     if (!ka) return 1;
     if (!kb) return -1;
-    if (ka === kb) return String(a.name || '').localeCompare(String(b.name || ''));
-    return ka < kb ? 1 : -1;   // newest first
+    if (ka === kb) return byName(a, b);
+    if (rev) return ka > kb ? 1 : -1;   // oldest first
+    return ka < kb ? 1 : -1;            // newest first
   });
+}
+
+// What the direction button says. The words have to follow the mode: "Z-A" is meaningless
+// on a date and "Oldest first" is meaningless on a name.
+function charSortDirLabel(mode, rev) {
+  if (mode === 'name' || !mode) return rev ? 'Z\u2013A' : 'A\u2013Z';
+  return rev ? 'Oldest first' : 'Newest first';
 }
 
 // Which local character an imported companion JSON refers to. Local id first, because an
@@ -10512,6 +10530,7 @@ function CharactersPage({data,setSelectedChar}) {
   const [filter,setFilter]=useState('all');
   const [statusFilter,setStatusFilter]=useState('all');
   const [sortMode,setSortMode]=useState('name');
+  const [sortRev,setSortRev]=useState(false);
   const [statusOpen,setStatusOpen]=useState(false);
   const statusRef=useRef(null);
   React.useEffect(()=>{
@@ -10522,7 +10541,7 @@ function CharactersPage({data,setSelectedChar}) {
   },[statusOpen]);
   const chars=sortChars(data.characters
     .filter(c=>filter==='all'||c.world_id===filter)
-    .filter(c=>statusFilter==='all'||(c.status||'draft')===statusFilter), sortMode);
+    .filter(c=>statusFilter==='all'||(c.status||'draft')===statusFilter), sortMode, sortRev);
   const statusOptions=[['all','All statuses'],['draft','Draft'],['ready','Ready'],['posted','Posted']];
   return (
     <div>
@@ -10547,6 +10566,10 @@ function CharactersPage({data,setSelectedChar}) {
         <select value={sortMode} onChange={e=>setSortMode(e.target.value)} title="Sort order" style={{marginLeft:'auto',maxWidth:170}}>
           {CHAR_SORTS.map(([v,label])=><option key={v} value={v}>{label}</option>)}
         </select>
+        <button className="btn" onClick={()=>setSortRev(r=>!r)} title={charSortDirLabel(sortMode,sortRev)} style={{padding:'0 10px'}}>
+          <i className={'ti ti-'+(sortRev?'sort-ascending':'sort-descending')}></i>
+          <span style={{fontSize:11}}>{charSortDirLabel(sortMode,sortRev)}</span>
+        </button>
       </div>
       {chars.length===0?<div className="empty"><i className="ti ti-users"></i><h3>No characters</h3></div>:<div className="chars-grid">{chars.map(c=><CharCard key={c.id} char={c} onClick={()=>setSelectedChar(c)}/>)}</div>}
     </div>

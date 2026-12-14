@@ -1951,6 +1951,17 @@ back to name. 28 characters have no release date; an empty string would otherwis
 of them to the top of a newest-first list, which reads as a bug. `sortChars` copies before
 sorting — the stored array is never reordered.
 
+**Direction.** `sortChars(list, mode, rev)` takes `rev` meaning *the opposite of this
+mode's natural direction* — A–Z for a name, newest-first for a date — so one flag reads
+correctly for both and `charSortDirLabel()` can word the button in whichever mode is
+active. "Z–A" is meaningless on a date and "Oldest first" is meaningless on a name.
+
+**The undated stay last in both directions, which is why reversal happens inside the
+comparator and never as `.reverse()` on the result.** Flipping the array would carry those
+28 to the top, and a sort opening on twenty-eight blanks looks broken whichever way it
+points. Only the comparison between two real dates turns around; *has no date* is not a
+value to be ordered among the others.
+
 The control is a plain `<select>`, not a third copy of the custom dropdown beside it. That
 one is custom because it is a *filter* and has to look active when set; a sort is always
 set, so there is nothing to highlight and nothing to justify the click-outside handler and
