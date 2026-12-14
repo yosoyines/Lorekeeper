@@ -1927,6 +1927,52 @@ If any of these show up capped again, it is a sync/regression issue, not a desig
 
 ---
 
+## Characters page sort (session 56)
+
+There was no sort before — the page rendered `data.characters` in stored order, which is an
+artifact and not a rule. **The first 79 records sit in an old alphabetical order and
+everything since has been appended**, so the top of the list looks alphabetical and the
+bottom looks chronological. Ine read that as "release or creation date", which is a
+reasonable thing to conclude and is not what it was.
+
+`CHAR_SORTS` and `sortChars()` live in the plain JS block. Four modes: **Name (A–Z)**,
+**Date added** (`created_at`), **Last updated** (`updated_at`), **Release date**
+(`posted_dates[0]`). Name is the default, chosen because most of the list already looked
+that way so the page does not rearrange itself the first time she opens it.
+
+**String comparison only — never `new Date()`.** The general rule about splitting date
+strings applies here with extra force because these three fields do not share a format:
+`created_at` is `2026-02-07 02:39:28.171267 +00:00:00`, `updated_at` is
+`2026-06-23T04:10:43.658Z`, `posted_dates[0]` is `2026-02-07`. Each is internally consistent
+and big-endian, so a plain string compare orders a field correctly with no parsing.
+
+**A character with no date for the chosen field sorts LAST, never first**, and ties fall
+back to name. 28 characters have no release date; an empty string would otherwise float all
+of them to the top of a newest-first list, which reads as a bug. `sortChars` copies before
+sorting — the stored array is never reordered.
+
+The control is a plain `<select>`, not a third copy of the custom dropdown beside it. That
+one is custom because it is a *filter* and has to look active when set; a sort is always
+set, so there is nothing to highlight and nothing to justify the click-outside handler and
+absolute panel it would bring with it.
+
+## Persona pronouns — a selector with a custom escape (session 56)
+
+Was a free-text box; Ine was typing the same three strings by hand. `PersonaPronouns`
+offers **he/him · she/her · they/them**, plus *Custom…* which reveals the old text input.
+
+**The stored value stays a display string, not a key.** The persona card, Quick Info and the
+Export MD sheet all print `pronouns` verbatim, so a key would mean a lookup in three more
+places and a migration of eleven records for nothing. All eleven are `he/him` today, which
+is exactly one of the presets, so nothing moved.
+
+**The presets are the set `ST_PRONOUNS` already resolves**, so the dropdown cannot offer
+something the SillyTavern exporter has no words for. **Custom is not decoration:** a preset
+list is a convenience and must not become a restriction. Any stored value that is not one of
+the three — including a differently-cased `He/Him` — opens in Custom with its value intact
+rather than being silently normalised. Custom mode is sticky once chosen so that picking it
+on an empty field does not snap back before anything is typed.
+
 ## Portrait / main image rules (session 33)
 
 **The main image is not required to be one of the portrait slots.** `Set Portrait` imports a standalone file, so `char.image.relPath` pointing outside the gallery is a normal state. Nothing may re-derive it from the portraits — doing so silently replaced the chosen picture on every restart (see session 33). The load migration's only permitted repair is following a rename: if the path matches a portrait's file under name normalisation, update it; otherwise leave it alone, even if the file is missing.

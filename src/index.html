@@ -2409,6 +2409,53 @@ function mergeSitePortraits(incoming, local) {
   });
 }
 
+// Sort modes for the Characters page. There was no sort at all before: the list rendered
+// in stored order, which is an artifact rather than a rule — the first 79 records are in
+// an old alphabetical order and everything since has been appended, so the bottom of the
+// list looks chronological and the top looks alphabetical. Ine read that as "release or
+// creation date". Name is the default because it is what most of the list already looked
+// like, so the page does not rearrange itself the first time she opens it.
+//
+// STRING COMPARISON ONLY. Never new Date() here — the rule at the top of this file about
+// splitting date strings applies with extra force, because these three fields do not even
+// share a format: created_at is "2026-02-07 02:39:28.171267 +00:00:00", updated_at is
+// "2026-06-23T04:10:43.658Z" and posted_dates[0] is "2026-02-07". Each is internally
+// consistent and big-endian, so a plain string compare orders a field correctly and no
+// parsing is needed or wanted.
+const CHAR_SORTS = [
+  ['name',    'Name (A\u2013Z)'],
+  ['added',   'Date added'],
+  ['updated', 'Last updated'],
+  ['release', 'Release date']
+];
+
+// A character with no date for the chosen field sorts LAST, never first. Drafts have no
+// release date, and an empty string would otherwise float all sixteen of them to the top
+// of a list sorted newest-first, which reads as a bug.
+function charSortKey(c, mode) {
+  if (mode === 'added')   return String(c.created_at || '');
+  if (mode === 'updated') return String(c.updated_at || '');
+  if (mode === 'release') return String(((c.posted_dates || [])[0]) || '');
+  return '';
+}
+
+function sortChars(list, mode) {
+  const out = (list || []).slice();
+  if (mode === 'name' || !mode) {
+    return out.sort(function (a, b) {
+      return String(a.name || '').localeCompare(String(b.name || ''), undefined, {sensitivity: 'base'});
+    });
+  }
+  return out.sort(function (a, b) {
+    const ka = charSortKey(a, mode), kb = charSortKey(b, mode);
+    if (!ka && !kb) return String(a.name || '').localeCompare(String(b.name || ''));
+    if (!ka) return 1;
+    if (!kb) return -1;
+    if (ka === kb) return String(a.name || '').localeCompare(String(b.name || ''));
+    return ka < kb ? 1 : -1;   // newest first
+  });
+}
+
 // Which local character an imported companion JSON refers to. Local id first, because an
 // imported-from-Saucepan character has both and they agree; then the Saucepan link.
 // Returns null rather than guessing by name — two characters can share a name, and a
@@ -10464,6 +10511,7 @@ function WorldFilterDropdown({worlds, value, onChange, includeStandalone}) {
 function CharactersPage({data,setSelectedChar}) {
   const [filter,setFilter]=useState('all');
   const [statusFilter,setStatusFilter]=useState('all');
+  const [sortMode,setSortMode]=useState('name');
   const [statusOpen,setStatusOpen]=useState(false);
   const statusRef=useRef(null);
   React.useEffect(()=>{
@@ -10472,9 +10520,9 @@ function CharactersPage({data,setSelectedChar}) {
     document.addEventListener('mousedown',onClick);
     return ()=>document.removeEventListener('mousedown',onClick);
   },[statusOpen]);
-  const chars=data.characters
+  const chars=sortChars(data.characters
     .filter(c=>filter==='all'||c.world_id===filter)
-    .filter(c=>statusFilter==='all'||(c.status||'draft')===statusFilter);
+    .filter(c=>statusFilter==='all'||(c.status||'draft')===statusFilter), sortMode);
   const statusOptions=[['all','All statuses'],['draft','Draft'],['ready','Ready'],['posted','Posted']];
   return (
     <div>
@@ -10492,6 +10540,13 @@ function CharactersPage({data,setSelectedChar}) {
             ))}
           </div>}
         </div>
+        {/* A plain select rather than a third copy of the custom dropdown above. That one
+            is custom because it is a filter that has to look active when set; a sort is
+            always set, so there is nothing to highlight and nothing to justify the
+            click-outside handler and absolute panel it would bring with it. */}
+        <select value={sortMode} onChange={e=>setSortMode(e.target.value)} title="Sort order" style={{marginLeft:'auto',maxWidth:170}}>
+          {CHAR_SORTS.map(([v,label])=><option key={v} value={v}>{label}</option>)}
+        </select>
       </div>
       {chars.length===0?<div className="empty"><i className="ti ti-users"></i><h3>No characters</h3></div>:<div className="chars-grid">{chars.map(c=><CharCard key={c.id} char={c} onClick={()=>setSelectedChar(c)}/>)}</div>}
     </div>
@@ -12134,12 +12189,49 @@ function PersonaDetailPage({persona,data,update,onBack,setLightboxSrc}) {
   );
 }
 
+// Pronouns were a free-text box and Ine was typing the same three strings by hand. The
+// stored value stays a display string ("he/him"), not a key, because the persona card,
+// Quick Info and the Export MD sheet all print it verbatim — switching to a key would mean
+// a lookup in three more places and a migration of eleven records for nothing.
+//
+// The three presets are the set the SillyTavern exporter already resolves (ST_PRONOUNS),
+// so the dropdown cannot offer something the export path has no words for. Custom stays,
+// because a preset list is a convenience and must not become a restriction: anything
+// already stored that is not one of the three opens in Custom with its value intact, and
+// all eleven of her personas are "he/him" today so nothing moves.
+const PERSONA_PRONOUN_PRESETS = ['he/him', 'she/her', 'they/them'];
+
+function PersonaPronouns({pData, updP}) {
+  const value = String(pData.pronouns || '');
+  const isPreset = PERSONA_PRONOUN_PRESETS.indexOf(value) !== -1;
+  // Custom mode is sticky once chosen, so picking "Custom" on an empty field does not snap
+  // the select straight back to "none" before anything has been typed.
+  const [custom, setCustom] = useState(!!value && !isPreset);
+  const sel = custom ? '__custom' : (isPreset ? value : '');
+  return (
+    <div style={{display:'flex',gap:6}}>
+      <select value={sel} style={{flex:custom?'0 0 110px':'1'}} onChange={function (e) {
+        const v = e.target.value;
+        if (v === '__custom') { setCustom(true); return; }
+        setCustom(false);
+        updP(function (p) { p.pronouns = v; });
+      }}>
+        <option value="">{'\u2014 none \u2014'}</option>
+        {PERSONA_PRONOUN_PRESETS.map(function (v) { return <option key={v} value={v}>{v}</option>; })}
+        <option value="__custom">Custom{'\u2026'}</option>
+      </select>
+      {custom && <input value={value} autoFocus style={{flex:1}} placeholder="e.g. xe/xem"
+        onChange={function (e) { const v = e.target.value; updP(function (p) { p.pronouns = v; }); }}/>}
+    </div>
+  );
+}
+
 function PersonaProfileTab({pData,updP,data}) {
   return (
     <div style={{display:'flex',flexDirection:'column',gap:12}}>
       <div className="field-row">
         <div className="field-block"><label>Name</label><input value={pData.name} onChange={e=>updP(p=>p.name=e.target.value)}/></div>
-        <div className="field-block"><label>Pronouns</label><input value={pData.pronouns||''} onChange={e=>updP(p=>p.pronouns=e.target.value)} placeholder="e.g. they/them, she/her"/></div>
+        <div className="field-block"><label>Pronouns</label><PersonaPronouns pData={pData} updP={updP}/></div>
       </div>
       <div className="field-block"><label>Description</label><textarea value={pData.description||''} onChange={e=>updP(p=>p.description=e.target.value)} style={{minHeight:200}} placeholder="Who is this persona? Appearance, personality, background…"/></div>
       <div className="field-block">

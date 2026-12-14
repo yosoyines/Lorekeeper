@@ -1269,3 +1269,61 @@ history.
 
 If a tag-count floor is ever wanted it belongs in the posting warning, where it can say what
 it means, not in a state whose other two values are "empty" and "has content".
+
+## Session 56 — a selector and a sort
+
+**Dec 14**
+
+Two things from Ine's own use, both small, neither hiding anything.
+
+### Persona pronouns
+
+A free-text box she was typing the same three strings into. Now a select —
+he/him · she/her · they/them — with *Custom…* revealing the old input.
+
+Three decisions worth keeping. **The stored value stays a display string**, because the
+persona card, Quick Info and the Export MD sheet all print it verbatim; a key would have
+meant a lookup in three more places and a migration of eleven records to gain nothing. **The
+presets are `ST_PRONOUNS`**, the set the SillyTavern exporter already resolves, so the
+dropdown cannot offer something the export path has no words for. **Custom is not
+decoration** — a preset list is a convenience and must not quietly become a restriction. A
+value that is not one of the three, including a differently-cased `He/Him`, opens in Custom
+with its text intact rather than being normalised behind her back.
+
+Server-rendered in all six states: each preset, empty, a neopronoun, and the legacy casing.
+
+### Characters page sort
+
+She said the list "orders itself by release or creation date". It does not order itself by
+anything — there was no sort, and the page rendered the stored array. **The first 79 records
+are in an old alphabetical order and everything since has been appended**, so the top looks
+alphabetical and the bottom looks chronological, which is a very reasonable thing to read as
+a date sort. Worth noting as a small lesson in its own right: *a list with no ordering rule
+still looks like it has one*, and the shape it suggests will be wrong.
+
+Four modes — Name, Date added, Last updated, Release date. Name is the default so the page
+does not rearrange itself the first time she opens it.
+
+**String comparison, never `new Date()`.** The three date fields do not share a format:
+`created_at` is `2026-02-07 02:39:28.171267 +00:00:00`, `updated_at` is
+`2026-06-23T04:10:43.658Z`, `posted_dates[0]` is `2026-02-07`. Each is internally consistent
+and big-endian, so a string compare is both correct and the only safe option given the rule
+against parsing dates in this codebase.
+
+**Undated records sort last.** 28 characters have no release date, and an empty string would
+have floated every one of them to the top of a newest-first list — a sort that opens on
+twenty-eight blanks looks broken even though it is technically ordered. Ties fall back to
+name.
+
+Fixture-tested against all 84 characters: no records lost or duplicated in any mode, the
+undated are parked at the end in all three date modes, newest-first holds strictly, and the
+stored array is not reordered.
+
+### Declined, and rightly
+
+The library-wide tag fallback offered last session. Ine: *"not really, for example for
+laurent some tags wouldn't apply."* Her own most-used tags are her most-used across a
+library that is mostly one kind of bot, so for a character outside that pattern the
+suggestions would be confidently irrelevant — which is worse than an empty box, because an
+empty box does not propose anything. **The world-scoped suggester is empty on a new world by
+design, and that is honest.** Not to be re-proposed.
