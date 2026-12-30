@@ -277,6 +277,14 @@
   .rel-page { display:flex; flex-direction:column; flex:1; overflow:hidden; padding:0 8px 8px; }
   .rel-toolbar { display:flex; align-items:center; gap:10px; padding:10px 0 10px 0; flex-shrink:0; flex-wrap:wrap; }
   .rel-world-select { background:var(--bg2); border:1px solid var(--border); color:var(--text); padding:5px 10px; border-radius:var(--r); font-size:13px; }
+  /* The sort row. A bare <select> renders as the OS widget — white on Windows — which is
+     what Ine saw on the Characters page: "completely not stylized". Selects in this app
+     are styled only inside .field-block and .form-group, so anything outside those two
+     needs a class of its own. Matches .btn's metrics so the row lines up. */
+  .sort-select { background: transparent; border: 1px solid var(--border2); color: var(--text2); padding: 6px 10px; border-radius: var(--r); font-size: 13px; font-family: inherit; outline: none; cursor: pointer; max-width: 170px; }
+  .sort-select:hover { color: var(--text); border-color: var(--text3); }
+  .sort-select:focus { border-color: var(--accent2); }
+  .sort-select option { background: var(--bg2); color: var(--text); }
   .rel-hint { font-size:11px; color:var(--text3); font-style:italic; }
   .rel-canvas { flex:1; width:100%; background:var(--bg1); border:1px solid var(--border); border-radius:var(--r); display:block; }
   .rel-edge-popup { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:var(--bg2); border:1px solid var(--border); border-radius:var(--rl); padding:10px 14px; display:flex; align-items:center; gap:10px; z-index:100; box-shadow:0 4px 16px rgba(0,0,0,0.3); }
@@ -2448,7 +2456,12 @@ function charSortKey(c, mode) {
 // 28 characters with no release date to the top, and a sort that opens on twenty-eight
 // blanks looks broken whichever way it is pointing. Only the comparison between two real
 // dates turns around; "has no date" is not a value to be ordered among the others.
-function sortChars(list, mode, rev) {
+// One comparator, used by every list that sorts. Personas got their own sort in session 57
+// and copying this would have been the second time in one week that the same thing was
+// implemented twice in two places — see the pronoun field, which was changed on the
+// persona page and left alone in the New Persona modal, so the selector Ine asked for did
+// not appear where she actually creates personas. `keyOf` is the only part that differs.
+function sortRecords(list, mode, rev, keyOf) {
   const byName = function (a, b) {
     return String(a.name || '').localeCompare(String(b.name || ''), undefined, {sensitivity: 'base'});
   };
@@ -2457,7 +2470,7 @@ function sortChars(list, mode, rev) {
     return out.sort(function (a, b) { return rev ? -byName(a, b) : byName(a, b); });
   }
   return out.sort(function (a, b) {
-    const ka = charSortKey(a, mode), kb = charSortKey(b, mode);
+    const ka = keyOf(a, mode), kb = keyOf(b, mode);
     if (!ka && !kb) return byName(a, b);
     if (!ka) return 1;
     if (!kb) return -1;
@@ -2466,6 +2479,21 @@ function sortChars(list, mode, rev) {
     return ka < kb ? 1 : -1;            // newest first
   });
 }
+
+function sortChars(list, mode, rev) { return sortRecords(list, mode, rev, charSortKey); }
+
+// Personas carry `created_at` and nothing else — no updated_at on any of the thirteen, and
+// no posted dates, because a persona never goes to Saucepan. Two modes, therefore: adding
+// a third that no record could fill would be inventing a sort that always returns the same
+// order as the one beside it.
+const PERSONA_SORTS = [
+  ['name',  'Name (A\u2013Z)'],
+  ['added', 'Date added']
+];
+function personaSortKey(p, mode) {
+  return mode === 'added' ? String((p && p.created_at) || '') : '';
+}
+function sortPersonas(list, mode, rev) { return sortRecords(list, mode, rev, personaSortKey); }
 
 // What the direction button says. The words have to follow the mode: "Z-A" is meaningless
 // on a date and "Oldest first" is meaningless on a name.
@@ -10563,12 +10591,12 @@ function CharactersPage({data,setSelectedChar}) {
             is custom because it is a filter that has to look active when set; a sort is
             always set, so there is nothing to highlight and nothing to justify the
             click-outside handler and absolute panel it would bring with it. */}
-        <select value={sortMode} onChange={e=>setSortMode(e.target.value)} title="Sort order" style={{marginLeft:'auto',maxWidth:170}}>
+        <select className="sort-select" value={sortMode} onChange={e=>setSortMode(e.target.value)} title="Sort order" style={{marginLeft:'auto'}}>
           {CHAR_SORTS.map(([v,label])=><option key={v} value={v}>{label}</option>)}
         </select>
-        <button className="btn" onClick={()=>setSortRev(r=>!r)} title={charSortDirLabel(sortMode,sortRev)} style={{padding:'0 10px'}}>
+        <button className="btn" onClick={()=>setSortRev(r=>!r)} title={charSortDirLabel(sortMode,sortRev)}>
           <i className={'ti ti-'+(sortRev?'sort-ascending':'sort-descending')}></i>
-          <span style={{fontSize:11}}>{charSortDirLabel(sortMode,sortRev)}</span>
+          {charSortDirLabel(sortMode,sortRev)}
         </button>
       </div>
       {chars.length===0?<div className="empty"><i className="ti ti-users"></i><h3>No characters</h3></div>:<div className="chars-grid">{chars.map(c=><CharCard key={c.id} char={c} onClick={()=>setSelectedChar(c)}/>)}</div>}
@@ -12117,10 +12145,22 @@ function RelationshipsPage({data, update, initialWorld}) {
 }
 
 function PersonasPage({data,setSelectedPersona}) {
-  const personas = data.personas||[];
+  const [sortMode,setSortMode]=useState('name');
+  const [sortRev,setSortRev]=useState(false);
+  const personas = sortPersonas(data.personas||[], sortMode, sortRev);
   return personas.length===0 ? (
     <div className="empty"><i className="ti ti-masks-theater"></i><h3>No personas yet</h3><p>Your player characters. Independent of worlds, used across roleplay.</p></div>
   ) : (
+    <div>
+    <div style={{display:'flex',gap:8,marginBottom:16}}>
+      <select className="sort-select" value={sortMode} onChange={e=>setSortMode(e.target.value)} title="Sort order" style={{marginLeft:'auto'}}>
+        {PERSONA_SORTS.map(([v,label])=><option key={v} value={v}>{label}</option>)}
+      </select>
+      <button className="btn" onClick={()=>setSortRev(r=>!r)} title={charSortDirLabel(sortMode,sortRev)}>
+        <i className={'ti ti-'+(sortRev?'sort-ascending':'sort-descending')}></i>
+        {charSortDirLabel(sortMode,sortRev)}
+      </button>
+    </div>
     <div className="chars-grid">
       {personas.map(p=>(
         <div key={p.id} className="char-card" onClick={()=>setSelectedPersona(p)}>
@@ -12132,6 +12172,7 @@ function PersonasPage({data,setSelectedPersona}) {
           </div>
         </div>
       ))}
+    </div>
     </div>
   );
 }
@@ -14940,7 +14981,7 @@ function Modal({modal,setModal,data,update,setData,assignLore,assignChar,assignC
 
   if(modal.type==='assign-char') return <div className="modal-bg"><div className="modal"><h2>Assign Character to World</h2><p style={{fontSize:13,color:'var(--text3)',marginBottom:16}}>"{modal.obj.name}"</p><WorldSelectWithCreate data={data} worldId={worldId} setWorldId={setWorldId} update={update}/><div className="modal-footer"><button className="btn" onClick={()=>setModal(null)}>Cancel</button><button className="btn primary" disabled={(!worldId||worldId==='__new__')&&worldId!=='__none__'} onClick={()=>assignChar(worldId)}>Import</button></div></div></div>;
 
-  if(modal.type==='new-persona') return <div className="modal-bg"><div className="modal"><h2>New Persona</h2><div className="form-group"><label>Name</label><input autoFocus value={form.name||''} onChange={e=>f('name',e.target.value)} placeholder="Persona name"/></div><div className="form-group"><label>Pronouns</label><input value={form.pronouns||''} onChange={e=>f('pronouns',e.target.value)} placeholder="they/them, she/her…"/></div><div className="modal-footer"><button className="btn" onClick={()=>setModal(null)}>Cancel</button><button className="btn primary" disabled={!form.name?.trim()} onClick={()=>{update(d=>{if(!d.personas)d.personas=[];d.personas.push({id:uuid(),name:form.name.trim(),pronouns:form.pronouns||'',description:'',image:null,linked_lorebook:null,created_at:now()});});setModal(null);}}>Create</button></div></div></div>;
+  if(modal.type==='new-persona') return <div className="modal-bg"><div className="modal"><h2>New Persona</h2><div className="form-group"><label>Name</label><input autoFocus value={form.name||''} onChange={e=>f('name',e.target.value)} placeholder="Persona name"/></div><div className="form-group"><label>Pronouns</label><PersonaPronouns pData={{pronouns:form.pronouns||''}} updP={fn=>{const o={pronouns:form.pronouns||''};fn(o);f('pronouns',o.pronouns);}}/></div><div className="modal-footer"><button className="btn" onClick={()=>setModal(null)}>Cancel</button><button className="btn primary" disabled={!form.name?.trim()} onClick={()=>{update(d=>{if(!d.personas)d.personas=[];d.personas.push({id:uuid(),name:form.name.trim(),pronouns:form.pronouns||'',description:'',image:null,linked_lorebook:null,created_at:now()});});setModal(null);}}>Create</button></div></div></div>;
 
   if(modal.type==='confirm-delete-world') return (<div className="modal-bg"><div className="modal">
     <h2>Delete world?</h2>

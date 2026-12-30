@@ -1967,6 +1967,40 @@ one is custom because it is a *filter* and has to look active when set; a sort i
 set, so there is nothing to highlight and nothing to justify the click-outside handler and
 absolute panel it would bring with it.
 
+**It needs `className="sort-select"`, and session 56 shipped without it.** Ine: *"the
+characters filtering completely not stylized"* — a bare `<select>` renders as the Windows
+widget, white box and all, in the middle of a dark toolbar. **Selects in this app are
+styled only inside `.field-block` and `.form-group`**, so any select outside those two
+containers is unstyled by default and needs a class of its own. `.sort-select` matches
+`.btn`'s metrics so the row lines up, and styles `option` too, since the dropdown list
+otherwise stays light.
+
+## Personas page sort (session 57)
+
+Same four-part machinery, two modes: **Name (A–Z)** and **Date added**. `sortChars` and
+`sortPersonas` are both one-line wrappers around **`sortRecords(list, mode, rev, keyOf)`**;
+`keyOf` is the only part that differed, so copying the comparator would have been the
+second duplication in one week — see the modal note below for the first.
+
+**Two modes and not four, because the records cannot fill more.** All thirteen personas
+carry `created_at`; **none has an `updated_at`**, and a persona never goes to Saucepan so
+there is no posted date either. A third mode would have returned the same order as the one
+beside it on every record she owns.
+
+## The New Persona modal is a second pronoun field (session 57)
+
+**Pronouns are edited in two places**: `PersonaProfileTab` and the `new-persona` modal.
+Session 56 put the selector on the tab and left the modal as a text box, so the feature was
+invisible exactly where Ine creates personas — she reported it as not shipping at all, and
+she was right from where she was standing.
+
+Both now render `PersonaPronouns`. The modal holds its draft in `form` rather than a record,
+so it passes a shim: `updP={fn=>{const o={pronouns:form.pronouns||''};fn(o);f('pronouns',o.pronouns);}}`.
+
+**Anything added to one persona editor has to be added to the other in the same change.**
+The same warning applies to the character, lorebook and collection creation modals, which
+are likewise separate from their detail pages.
+
 ## Persona pronouns — a selector with a custom escape (session 56)
 
 Was a free-text box; Ine was typing the same three strings by hand. `PersonaPronouns`

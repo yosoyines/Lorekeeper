@@ -1350,3 +1350,65 @@ library that is mostly one kind of bot, so for a character outside that pattern 
 suggestions would be confidently irrelevant — which is worse than an empty box, because an
 empty box does not propose anything. **The world-scoped suggester is empty on a new world by
 design, and that is honest.** Not to be re-proposed.
+
+## Session 57 — the same thing in two places, twice
+
+**Dec 30**
+
+Ine, two weeks after session 56: *"I created a persona yesterday and it doesn't show a
+selector for genders? also can't sort them. I do see the characters filtering completely
+not stylized tho."* Three reports, three distinct failures, and two of them are the same
+failure wearing different clothes.
+
+### The pronoun selector shipped to one of the two places it lives
+
+**Pronouns are edited in `PersonaProfileTab` and again in the `new-persona` modal.** Session
+56 changed the tab and never touched the modal, so the selector was invisible at exactly the
+moment she wanted it — creating a persona. She reported it as not having shipped, and from
+where she was standing that was accurate.
+
+Nothing clever caused this. The field was found by grepping for `pronouns`, the first hit
+that looked like an editor was changed, and the modal three thousand lines further down was
+never considered. **A grep that finds the thing you are looking for stops you wondering
+whether there is a second one** — which is the project's own warning about grepping instead
+of reading, arriving in a new costume.
+
+Both render `PersonaPronouns` now. The modal keeps its draft in `form` rather than a record,
+so it passes a shim that adapts the `updP(fn)` contract to `f(key, value)`. Spec records
+that the character, lorebook and collection creation modals are separate from their detail
+pages in the same way.
+
+### Then the sort was nearly duplicated the same way
+
+Personas needed the comparator that Characters already had. Copying it would have been the
+second instance of this exact mistake inside one week, so `sortChars` and `sortPersonas` are
+both one-line wrappers around `sortRecords(list, mode, rev, keyOf)`.
+
+**Two modes for personas, not four, and that was measured rather than assumed.** All
+thirteen carry `created_at`; **none carries `updated_at`**, and a persona never goes to
+Saucepan so there is no posted date. Name and Date added are the only two that could ever
+order the records differently.
+
+### The unstyled select was mine, and the reasoning that produced it was sound
+
+Session 56 chose a bare `<select>` over a third custom dropdown and said why: the dropdown
+beside it is custom because a *filter* must look active when set, and a sort is always set.
+That argument is still right. What it missed is that **selects in this app are styled only
+inside `.field-block` and `.form-group`**, so a select anywhere else renders as the Windows
+widget — a white box in a dark toolbar.
+
+Worth keeping because the failure mode is specific: **a decision can be correct about the
+thing it is deciding and still wrong because of a fact it never considered.** The choice
+between native and custom was right; the question of whether native would *look* right was
+never asked. `.sort-select` now carries `.btn`'s metrics, and styles `option` as well, since
+the open list stays light otherwise.
+
+### And the delivery failed again
+
+All three fixes sat finished in the working copy and never reached `I:\Lorekeeper`. Ine
+restarted into a build that had none of them. **This is the third time** — session 54 pushed
+to git without writing disk, session 55 built the linter while her machine was offline and
+left it in GitHub, and now this. The rule has been right in the project instructions the
+whole time; the gap is that nothing checks it. The only durable version of *disk first* is
+to stage, write and hash-verify in the same breath as the edit, not as a step at the end
+that an interruption can swallow.
