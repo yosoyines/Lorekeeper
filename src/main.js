@@ -649,8 +649,17 @@ ipcMain.handle('export-file', async (event, { defaultName, content, folder }) =>
 });
 
 // ── JSON import ──────────────────────────────────────────
-ipcMain.handle('import-file', async () => {
+ipcMain.handle('import-file', async (event, opts) => {
+  // Optional { folder } so a caller that knows what it is importing can open the dialog
+  // in the right subfolder, the same courtesy 'export-file' already does on the way out.
+  // Unlike export-file this does NOT create the folder: a missing one means there is
+  // nothing to import from there, and silently making an empty directory to open it in
+  // would be a side effect nobody asked for. Fall back to DATA_DIR instead.
+  const folder = opts && typeof opts.folder === 'string' ? opts.folder : null;
+  const dir = folder ? path.join(DATA_DIR, folder) : DATA_DIR;
+  const defaultPath = fs.existsSync(dir) ? dir : DATA_DIR;
   const { filePaths } = await dialog.showOpenDialog(mainWindow, {
+    defaultPath,
     filters: [{ name: 'JSON', extensions: ['json'] }],
     properties: ['openFile', 'dontAddToRecent']
   });

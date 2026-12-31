@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('lorekeeper', {
   exportFile: (opts) => ipcRenderer.invoke('export-file', opts),
   saveImage: (opts) => ipcRenderer.invoke('save-image', opts),
   pasteImage: () => ipcRenderer.invoke('paste-image'),
-  importFile: () => ipcRenderer.invoke('import-file'),
+  importFile: (opts) => ipcRenderer.invoke('import-file', opts),
   importImage: (opts) => ipcRenderer.invoke('import-image', opts),
   importImages: (opts) => ipcRenderer.invoke('import-images', opts),
   readImagePath: (relPath) => ipcRenderer.invoke('read-image-path', relPath),

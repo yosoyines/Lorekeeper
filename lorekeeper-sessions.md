@@ -1447,3 +1447,50 @@ not trust an archive button. It now tests the total and carries separate message
 
 Rendered in all four states — no personas, none archived, two archived, all archived — and
 the helper checked on both directions of a stale prop.
+
+## Session 59 — Import Lorebook, and the fallback it forced open
+
+**Dec 31**
+
+Ine wanted an **Import Lorebook** button next to *New Lorebook*, because importing one
+meant Import/Export → Import from JSON → navigate to the Lorebooks folder, every time.
+
+The button itself is four lines: it calls the existing `importJSON` with
+`{folder:'Lorebooks'}`, and `import-file` sets that as the dialog's `defaultPath`.
+**Deliberately not a second importer** — the detection rules for what a JSON file *is* live
+in one place and must keep living in one place. `export-file` already took a `folder` for
+exactly this reason, so the way in now matches the way out.
+
+Two details worth keeping.
+
+**The argument gate.** Three buttons are wired `onClick={importJSON}`, so React passes a
+SyntheticEvent as the first argument. Forwarding that to `importFile` would have sent a
+React event through IPC and failed the structured clone — compiling cleanly, failing at the
+click. Only a string `folder` gets through the gate.
+
+**`import-file` does not create the folder, where `export-file` does.** Saving somewhere
+needs the directory to exist; opening a dialog there does not, and making an empty one just
+to point a file picker at it is a side effect nobody asked for. Missing folder falls back
+to `DATA_DIR`.
+
+### The part that was not in the request
+
+The lorebook branch read `(json.id ? find : null) || selectedLore`. **Session 55 found that
+fallback loose and left it alone on purpose**, recording that every route into the branch
+began on a lorebook's own page. That was true and it stopped being true the moment this
+button existed: pressed from the All Lorebooks list, `selectedLore` is whatever was opened
+earlier in the session, so importing a new book would have offered to overwrite an
+unrelated one — and the confirm dialog would have named it confidently.
+
+**Second time in this run of sessions.** Session 55's portrait merge was a wholesale
+replacement that was harmless only because the matching was broken; fixing the matching
+armed it. Here a documented-as-safe fallback was safe only because of who could call it;
+adding a caller armed it. The shape is the same both times and worth naming: **a hazard
+parked behind "nothing can reach this" has a date on it, not a decision.** Adding a route
+into existing logic means re-reading what that logic assumed about its callers, not just
+whether it works.
+
+Guarded with `page==='lore'`, matching the character branch. Checked: the gate returns null
+for a React event and for every non-string, the folder resolves to Lorebooks when it exists
+and `DATA_DIR` when it does not, and nothing is created on the way. `main.js` and
+`preload.js` both parse; all four blocks compile.

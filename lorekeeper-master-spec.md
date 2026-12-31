@@ -1987,6 +1987,44 @@ carry `created_at`; **none has an `updated_at`**, and a persona never goes to Sa
 there is no posted date either. A third mode would have returned the same order as the one
 beside it on every record she owns.
 
+## Import Lorebook on the list page (session 59)
+
+A second button beside *New Lorebook* on All Lorebooks. Ine was going to Import/Export →
+Import from JSON every time, then navigating to the Lorebooks folder by hand.
+
+**It calls the existing `importJSON`, not a new importer.** `importJSON(opts)` takes an
+optional `{folder}`, forwarded to `importFile` so the dialog opens where that kind of file
+lives — the same courtesy `export-file` already did on the way out. One importer, one set
+of detection rules; a second one would drift from the first, which is the standing warning
+about importers in this document.
+
+**`opts` is sanitised, not forwarded.** Three buttons are wired `onClick={importJSON}`, so
+React hands the function a SyntheticEvent as its first argument. Passing that to
+`importFile` would put a React event through IPC and fail the structured clone. Only a
+string `folder` survives the gate; anything else, event included, becomes `undefined`.
+
+`import-file` in `main.js` now takes `{ folder }` and sets `defaultPath`. **Unlike
+`export-file` it does not create the folder** — a missing one means there is nothing to
+import from there, and creating an empty directory just to open the dialog in it is a side
+effect nobody asked for. It falls back to `DATA_DIR`.
+
+### The guard this button forced
+
+The lorebook branch of `importJSON` read
+`(json.id ? find : null) || selectedLore`. **Session 55 noticed that fallback was loose and
+deliberately left it**, because every route into that branch started on a lorebook's own
+page, so `selectedLore` was always what the user meant. This button is the route that
+breaks the assumption: pressed from the All Lorebooks list, `selectedLore` is whatever was
+opened earlier in the session, so importing a brand new book would have offered to
+overwrite an unrelated one. It is now guarded with `page==='lore'`, the same guard the
+character branch has carried since session 55.
+
+**This is the second time a new entry point has armed a dormant hazard** — the first was
+session 55's portrait merge, which was only safe while the matching was broken. *A
+known-loose assumption is a liability with a date on it, not a decision that stays made.*
+When adding a route into existing logic, re-read what that logic assumed about who was
+calling it.
+
 ## Archiving a persona (session 58)
 
 Ine does this on Saucepan with folders. Lorekeeper has no folders and does not need them:

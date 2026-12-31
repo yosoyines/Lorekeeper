@@ -5422,8 +5422,16 @@ function App() {
     if(r.type==='collection') { openColl(r.obj); }
   };
 
-  const importJSON = async () => {
-    const content = await window.lorekeeper.importFile();
+  // `opts` may be {folder:'Lorebooks'} to open the dialog where that kind of file lives.
+  //
+  // IT MUST BE SANITISED, not forwarded. Three buttons are wired as onClick={importJSON},
+  // so React hands this a SyntheticEvent as its first argument — passing that straight to
+  // importFile would put a React event through IPC and fail the structured clone. Only a
+  // string `folder` survives the gate; everything else, event included, becomes undefined
+  // and the dialog opens where it always did.
+  const importJSON = async (opts) => {
+    const folder = (opts && typeof opts === 'object' && typeof opts.folder === 'string') ? opts.folder : null;
+    const content = await window.lorekeeper.importFile(folder ? {folder} : undefined);
     if (!content) return;
     try {
       const json = JSON.parse(content);
@@ -5440,7 +5448,14 @@ function App() {
         return;
       }
       if(json.content && Array.isArray(json.content)) {
-        const existing = (json.id ? data.lorebooks.find(l=>l.id===json.id) : null) || selectedLore;
+        // The page guard is new in session 59 and the Import Lorebook button is why it had
+        // to be. `|| selectedLore` was safe only because every route to this branch began
+        // on a lorebook's own page; session 55 noticed it was loose and left it, since
+        // nothing could reach it from anywhere else. The new button reaches it from the
+        // All Lorebooks list, where selectedLore is whatever was open earlier in the
+        // session — so importing a brand new book would have offered to overwrite an
+        // unrelated one. Same fix the character branch already carries.
+        const existing = (json.id ? data.lorebooks.find(l=>l.id===json.id) : null) || (page==='lore' ? selectedLore : null);
         if(existing) { setModal({type:'confirm-update-lore', obj:json, existing}); }
         else { setModal({type:'assign-lore', obj:json}); }
       } else if(json.companions !== undefined && json.description !== undefined) {
@@ -5910,6 +5925,7 @@ function App() {
             {page==='world'&&worldTab==='characters'&&<button className="btn primary" onClick={()=>setModal({type:'new-char',worldId:selectedWorld.id})}><i className="ti ti-plus"></i>New Character</button>}
             {page==='world'&&worldTab==='lorebooks'&&<button className="btn primary" onClick={()=>setModal({type:'new-lore',worldId:selectedWorld.id})}><i className="ti ti-plus"></i>New Lorebook</button>}
             {page==='characters'&&<button className="btn primary" onClick={()=>setModal({type:'new-char',worldId:null})}><i className="ti ti-plus"></i>New Character</button>}
+            {page==='lorebooks'&&<button className="btn" title="Import a lorebook JSON — opens in the Lorebooks folder" onClick={()=>importJSON({folder:'Lorebooks'})}><i className="ti ti-file-import"></i>Import Lorebook</button>}
             {page==='lorebooks'&&<button className="btn primary" onClick={()=>setModal({type:'new-lore',worldId:null})}><i className="ti ti-plus"></i>New Lorebook</button>}
             {page==='collections'&&<button className="btn primary" onClick={()=>setModal({type:'new-coll',worldId:null})}><i className="ti ti-plus"></i>New Collection</button>}
             {page==='world'&&worldTab==='collections'&&<button className="btn primary" onClick={()=>setModal({type:'new-coll',worldId:selectedWorld.id})}><i className="ti ti-plus"></i>New Collection</button>}
