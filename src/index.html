@@ -2482,6 +2482,25 @@ function sortRecords(list, mode, rev, keyOf) {
 
 function sortChars(list, mode, rev) { return sortRecords(list, mode, rev, charSortKey); }
 
+// Archiving a persona. Ine does this on Saucepan with folders, which Lorekeeper has no
+// equivalent of and does not need one: what she wants is the FUNCTION she uses the folder
+// for — "I'm not playing with Gabriel or Ren anymore, but I haven't deleted them". So a
+// flag, not a folder hierarchy, because a hierarchy would be a second thing to maintain
+// for a need that has exactly two states.
+//
+// Stored as `archived: true`, and UNSET rather than set to false when it comes back off —
+// absent is the normal state for thirteen of thirteen records today, and writing `false`
+// everywhere would put a key on every persona to describe the condition of none of them.
+// Read it through this helper and never as `p.archived === false`.
+//
+// Nothing has to strip it. A persona cannot be exported to or imported from Saucepan, and
+// the per-persona backup file is a denylist (`{...rest}`) that should carry it anyway —
+// that file is the only recoverable copy, so it has to know the persona was archived.
+function isPersonaArchived(persona, data) {
+  const live = persona && data && (data.personas || []).find(function (x) { return x.id === persona.id; });
+  return !!((live || persona || {}).archived);
+}
+
 // Personas carry `created_at` and nothing else — no updated_at on any of the thirteen, and
 // no posted dates, because a persona never goes to Saucepan. Two modes, therefore: adding
 // a third that no record could fill would be inventing a sort that always returns the same
@@ -5898,6 +5917,7 @@ function App() {
             {page==='templates'&&<button className="btn primary" onClick={()=>setNewTemplate(true)}><i className="ti ti-plus"></i>New Template</button>}
             {page==='personas'&&!selectedPersona&&<button className="btn primary" onClick={()=>setModal({type:'new-persona'})}><i className="ti ti-plus"></i>New Persona</button>}
             {page==='personas'&&selectedPersona&&<button className="btn" onClick={()=>{const p=selectedPersona;const lines=["# "+p.name];if(p.pronouns){lines.push("");lines.push("**Pronouns:** "+p.pronouns);}if(p.description){lines.push("");lines.push("## Description");lines.push(p.description);}const lb=data.lorebooks.find(x=>x.id===p.linked_lorebook);if(lb){lines.push("");lines.push("**Linked Lorebook:** "+lb.name);}const safeName=(p.name||"persona").replace(/[^a-zA-Z0-9_-]/g,"_");window.lorekeeper.exportFile({defaultName:safeName+"-persona.md",content:lines.join("\n"),folder:"Personas"});}}><i className="ti ti-file-text"></i>Export MD</button>}
+            {page==='personas'&&selectedPersona&&<button className="btn" title={isPersonaArchived(selectedPersona,data)?'Bring this persona back to the active list':'Hide this persona from the active list without deleting it'} onClick={()=>{const want=!isPersonaArchived(selectedPersona,data);update(d=>{const p=(d.personas||[]).find(x=>x.id===selectedPersona.id);if(p){if(want)p.archived=true;else delete p.archived;}});}}><i className={'ti ti-'+(isPersonaArchived(selectedPersona,data)?'archive-off':'archive')}></i>{isPersonaArchived(selectedPersona,data)?'Unarchive':'Archive'}</button>}
             {page==='personas'&&selectedPersona&&<button className="btn danger" onClick={()=>setModal({type:'confirm-delete-persona',persona:selectedPersona,onBack:()=>setSelectedPersona(null)})}><i className="ti ti-trash"></i>Delete</button>}
             <div style={{width:1,alignSelf:'stretch',background:'var(--border)',margin:'0 4px'}}></div>
             <button className={`btn ${rightPanel?'primary':''}`} onClick={()=>setRightPanel(p=>!p)} title="Toggle notes panel"><i className={`ti ti-layout-sidebar-right-${rightPanel?'collapse':'expand'}`}></i></button>
@@ -12147,12 +12167,22 @@ function RelationshipsPage({data, update, initialWorld}) {
 function PersonasPage({data,setSelectedPersona}) {
   const [sortMode,setSortMode]=useState('name');
   const [sortRev,setSortRev]=useState(false);
-  const personas = sortPersonas(data.personas||[], sortMode, sortRev);
-  return personas.length===0 ? (
+  const [showArchived,setShowArchived]=useState(false);
+  const all = data.personas||[];
+  const archivedCount = all.filter(p=>p.archived).length;
+  // The empty state below asks whether she has NO personas, which is a different question
+  // from whether this view is empty. Archiving the last active persona must not produce
+  // "No personas yet" over the top of thirteen records.
+  const personas = sortPersonas(all.filter(p=>!!p.archived===showArchived), sortMode, sortRev);
+  return all.length===0 ? (
     <div className="empty"><i className="ti ti-masks-theater"></i><h3>No personas yet</h3><p>Your player characters. Independent of worlds, used across roleplay.</p></div>
   ) : (
     <div>
     <div style={{display:'flex',gap:8,marginBottom:16}}>
+      {archivedCount>0&&<button className="btn" onClick={()=>setShowArchived(v=>!v)} title={showArchived?'Back to the personas you are using':'Personas you have put aside'} style={{borderColor:showArchived?'var(--accent2)':undefined,color:showArchived?'var(--accent)':undefined}}>
+        <i className={'ti ti-'+(showArchived?'masks-theater':'archive')}></i>
+        {showArchived?('Active ('+(all.length-archivedCount)+')'):('Archived ('+archivedCount+')')}
+      </button>}
       <select className="sort-select" value={sortMode} onChange={e=>setSortMode(e.target.value)} title="Sort order" style={{marginLeft:'auto'}}>
         {PERSONA_SORTS.map(([v,label])=><option key={v} value={v}>{label}</option>)}
       </select>
@@ -12161,18 +12191,18 @@ function PersonasPage({data,setSelectedPersona}) {
         {charSortDirLabel(sortMode,sortRev)}
       </button>
     </div>
-    <div className="chars-grid">
+    {personas.length===0?<div className="empty"><i className="ti ti-masks-theater"></i><h3>{showArchived?'Nothing archived':'Every persona is archived'}</h3><p>{showArchived?'Archive a persona from its page to put it aside.':'Switch to Archived to see them.'}</p></div>:<div className="chars-grid">
       {personas.map(p=>(
-        <div key={p.id} className="char-card" onClick={()=>setSelectedPersona(p)}>
+        <div key={p.id} className="char-card" onClick={()=>setSelectedPersona(p)} style={{opacity:p.archived?0.72:1}}>
           <div className="char-portrait">{(p.image?.data||p.image_relpath)?<ImgFromPath src={p.image?.data||p.image_relpath} alt={p.name} style={{width:'100%',height:'100%',objectFit:'cover'}}/>:<i className="ti ti-masks-theater"></i>}</div>
           <div className="char-card-body">
-            <div className="char-name">{p.name}</div>
+            <div className="char-name">{p.name}{p.archived&&<span style={{marginLeft:6,fontSize:10,color:'var(--text3)',border:'1px solid var(--border2)',borderRadius:4,padding:'1px 5px',verticalAlign:'middle'}}>Archived</span>}</div>
             {p.pronouns&&<div className="char-display">{p.pronouns}</div>}
             {p.linked_lorebook&&<div className="char-world" style={{marginTop:4}}><i className="ti ti-book" style={{fontSize:12}}></i><span style={{fontSize:11,color:'var(--text3)'}}>{data.lorebooks.find(l=>l.id===p.linked_lorebook)?.name||'Lorebook linked'}</span></div>}
           </div>
         </div>
       ))}
-    </div>
+    </div>}
     </div>
   );
 }

@@ -1412,3 +1412,38 @@ left it in GitHub, and now this. The rule has been right in the project instruct
 whole time; the gap is that nothing checks it. The only durable version of *disk first* is
 to stage, write and hash-verify in the same breath as the edit, not as a step at the end
 that an interruption can swallow.
+
+## Session 58 — archive a persona
+
+**Dec 31**
+
+Ine: *"Saucepan does not have this function, you can create folders for personas and
+categorize them. However, I would like a functionality in lorekeeper that would achieve the
+function i use the folder for in sp, which is archive a persona. Like, I'm not playing with
+gabriel or Ren anymore, but I haven't deleted them."*
+
+**The request names the feature and the request names the shape, and they are different
+things.** She described folders because that is the tool Saucepan gave her, then said
+plainly what she uses it for. Building folders would have been building the workaround
+instead of the thing — a hierarchy to maintain, a picker to put personas into, an empty
+state per folder, all for a need with exactly two states. A flag, a toggle and a chip is
+the whole feature.
+
+`archived: true`, and the key is **deleted** rather than set to `false` on the way back.
+Absent is the normal state for thirteen of thirteen records, and `archived: false` on every
+persona would be a key describing the condition of none of them. `isPersonaArchived()`
+resolves against the live record first and falls back to the object handed in, so a stale
+prop cannot leave the topbar offering Archive on something already archived.
+
+Nothing strips the field and nothing should: a persona never goes to Saucepan, and the
+per-persona backup is a denylist that carries it — right, because that file is the only
+recoverable copy and ought to know.
+
+**The bug that was easy to write and easy to miss:** the page's empty state tested the
+length of the list it was about to render. Archiving the last active persona would have
+printed "No personas yet" across thirteen intact records — the exact fear that makes people
+not trust an archive button. It now tests the total and carries separate messages for
+*every persona is archived* and *nothing archived*, with the toggle still on screen in both.
+
+Rendered in all four states — no personas, none archived, two archived, all archived — and
+the helper checked on both directions of a stale prop.

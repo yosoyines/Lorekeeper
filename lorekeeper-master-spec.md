@@ -1987,6 +1987,38 @@ carry `created_at`; **none has an `updated_at`**, and a persona never goes to Sa
 there is no posted date either. A third mode would have returned the same order as the one
 beside it on every record she owns.
 
+## Archiving a persona (session 58)
+
+Ine does this on Saucepan with folders. Lorekeeper has no folders and does not need them:
+what she asked for is **the function she uses the folder for** — *"I'm not playing with
+Gabriel or Ren anymore, but I haven't deleted them."* So a flag, not a hierarchy. A
+hierarchy would be a second structure to maintain for a need with exactly two states, and
+the request named the two states.
+
+**Stored as `archived: true`, and the key is DELETED rather than set to `false` when a
+persona comes back.** Absent is the normal state — thirteen of thirteen records today — and
+writing `false` everywhere would put a key on every persona to describe the condition of
+none of them. Read it with `isPersonaArchived(persona, data)`, never as
+`p.archived === false`. The helper resolves against the live record in `data` first and
+falls back to the object passed in, the same pattern as `pData` on the detail page, so a
+stale prop cannot show the wrong button label.
+
+**Nothing strips it and nothing should.** A persona cannot be exported to or imported from
+Saucepan, so the usual app-only-field rule has no export to protect; and the per-persona
+backup file is a denylist (`{...rest}`), which carries the flag automatically — correct,
+since that file is the only recoverable copy of a persona and has to know it was archived.
+
+The list page shows active personas by default. The **Archived (n)** button appears only
+when something is archived, and flips the grid to the archived set and back; archived cards
+are dimmed and carry a small *Archived* chip so the view is never ambiguous. Archive and
+Unarchive live in the topbar beside Delete, which is where the destructive action already
+is and therefore where she will look for the non-destructive one.
+
+**The empty state asks whether she has no personas, not whether this view is empty.**
+Archiving the last active persona must not print "No personas yet" over thirteen records —
+there are separate messages for *every persona is archived* and *nothing archived*, both
+with the toggle still on screen.
+
 ## The New Persona modal is a second pronoun field (session 57)
 
 **Pronouns are edited in two places**: `PersonaProfileTab` and the `new-persona` modal.
